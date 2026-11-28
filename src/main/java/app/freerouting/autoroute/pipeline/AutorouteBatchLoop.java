@@ -782,6 +782,18 @@ final class AutorouteBatchLoop {
               + " did not route.");
     }
 
+    if (router.settings.isNeckRewiden()) {
+      job.logInfo(
+          "neck_rewiden: traces="
+              + router.getNeckRewidenTraces()
+              + " widened="
+              + router.getNeckRewidenWidened()
+              + " length_um_widened="
+              + Math.round(router.getNeckRewidenLengthUm())
+              + " length_um_class_width="
+              + Math.round(router.getNeckRewidenClassWidthLengthUm()));
+    }
+
     // Print all profiling results at the end of session
     PerformanceProfiler.printResults();
     PerformanceProfiler.reset();

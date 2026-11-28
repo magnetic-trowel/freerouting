@@ -307,7 +307,7 @@ final class AutorouteConnectionRouter {
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
         AutorouteAttemptResult started =
-            retryConnectionNecked(
+            retryConnectionNeckedSteps(
                 routeNetNo,
                 autorouteControl,
                 currentViaCosts,
@@ -317,6 +317,7 @@ final class AutorouteConnectionRouter {
                 ripupCosts,
                 ripupPassNo,
                 timeLimit,
+                attempt,
                 /* planned= */ true,
                 /* quiet= */ true);
         if (started != null) {
@@ -400,7 +401,7 @@ final class AutorouteConnectionRouter {
           maxItemIdBeforeRoute = router.board.communication.idGenerator.maxGeneratedId();
         }
         AutorouteAttemptResult neckedResult =
-            retryConnectionNecked(
+            retryConnectionNeckedSteps(
                 routeNetNo,
                 autorouteControl,
                 currentViaCosts,
@@ -410,6 +411,7 @@ final class AutorouteConnectionRouter {
                 ripupCosts,
                 ripupPassNo,
                 timeLimit,
+                attempt,
                 /* planned= */ false,
                 /* quiet= */ false);
         if (neckedResult != null) {
@@ -437,6 +439,95 @@ final class AutorouteConnectionRouter {
     }
   }
 
+  /**
+   * The necked retries of a connection that did not route at its class width (or, {@code planned},
+   * of a net that needed the neck before): first at each fraction of the class width of {@code
+   * neck_steps}, in order, then at the neck width, so that a connection necks only as far as it
+   * must. Without {@code neck_steps} this is the single retry at the neck width. With {@code
+   * router.strict_drc} each further try starts from the board before the failed one. Returns the
+   * first routed result; otherwise the last failed result if {@code planned}, else null.
+   */
+  private AutorouteAttemptResult retryConnectionNeckedSteps(
+      int routeNetNo,
+      AutorouteControl originalControl,
+      int viaCosts,
+      Set<Item> routeStartSet,
+      Set<Item> routeDestSet,
+      SortedSet<Item> rippedItemList,
+      Map<Item, Integer> ripupCosts,
+      int ripupPassNo,
+      TimeLimit timeLimit,
+      Attempt attempt,
+      boolean planned,
+      boolean quiet) {
+    double[] steps = router.settings.getNeckStepFractions();
+    AutorouteAttemptResult lastFailure = null;
+    boolean searched = false;
+    for (int k = 0; k <= steps.length; k++) {
+      // 0: the neck width itself, always tried last.
+      double fraction = k < steps.length ? steps[k] : 0;
+      if (searched && attempt.rollsBack) {
+        attempt.rollbackForRetry();
+      }
+      neckSearchRan = false;
+      AutorouteAttemptResult result =
+          retryConnectionNecked(
+              routeNetNo,
+              originalControl,
+              viaCosts,
+              routeStartSet,
+              routeDestSet,
+              rippedItemList,
+              ripupCosts,
+              ripupPassNo,
+              timeLimit,
+              fraction,
+              planned,
+              quiet);
+      searched |= neckSearchRan;
+      if (result == null) {
+        continue;
+      }
+      if (result.state == AutorouteAttemptState.ROUTED) {
+        return result;
+      }
+      lastFailure = result;
+    }
+    return lastFailure;
+  }
+
+  /** Set by {@link #retryConnectionNecked} when it ran a maze search. */
+  private boolean neckSearchRan;
+
+  /**
+   * The half widths, per layer, of a necked retry at {@code fraction} of the class width ({@code
+   * neck_steps}), never below the neck width; {@code fraction} 0 is the neck width itself. Null if
+   * the retry is not narrower than the class width on any active layer, or if a step is not wider
+   * than the neck on any active layer (the neck retry that follows covers it).
+   */
+  private static int[] neckHalfWidths(
+      AutorouteControl originalControl, int neckHalfWidth, double fraction) {
+    int[] result = new int[originalControl.layerCount];
+    boolean narrowerSomewhere = false;
+    boolean widerThanNeckSomewhere = false;
+    for (int i = 0; i < originalControl.layerCount; i++) {
+      int classHalfWidth = originalControl.traceHalfWidth[i];
+      int halfWidth =
+          fraction > 0
+              ? Math.max((int) Math.round(fraction * classHalfWidth), neckHalfWidth)
+              : neckHalfWidth;
+      result[i] = Math.min(classHalfWidth, halfWidth);
+      if (originalControl.layerActive[i]) {
+        narrowerSomewhere |= classHalfWidth > result[i];
+        widerThanNeckSomewhere |= result[i] > Math.min(classHalfWidth, neckHalfWidth);
+      }
+    }
+    if (!narrowerSomewhere || (fraction > 0 && !widerThanNeckSomewhere)) {
+      return null;
+    }
+    return result;
+  }
+
   private AutorouteAttemptResult retryConnectionNecked(
       int routeNetNo,
       AutorouteControl originalControl,
@@ -447,22 +538,18 @@ final class AutorouteConnectionRouter {
       Map<Item, Integer> ripupCosts,
       int ripupPassNo,
       TimeLimit timeLimit,
+      double fraction,
       boolean planned,
       boolean quiet) {
     int neckHalfWidth = AutorouteControl.retryNeckHalfWidth(router.board, router.settings);
     if (neckHalfWidth <= 0) {
       return null;
     }
-    boolean narrowerSomewhere = false;
-    for (int i = 0; i < originalControl.layerCount; i++) {
-      if (originalControl.layerActive[i] && originalControl.traceHalfWidth[i] > neckHalfWidth) {
-        narrowerSomewhere = true;
-        break;
-      }
-    }
-    if (!narrowerSomewhere) {
+    int[] retryHalfWidths = neckHalfWidths(originalControl, neckHalfWidth, fraction);
+    if (retryHalfWidths == null) {
       return null;
     }
+    int maxItemIdBeforeRetry = router.board.communication.idGenerator.maxGeneratedId();
 
     AutorouteControl neckControl =
         new AutorouteControl(
@@ -473,7 +560,7 @@ final class AutorouteConnectionRouter {
     neckControl.removeUnconnectedVias = router.isRemoveUnconnectedVias();
     for (int i = 0; i < neckControl.layerCount; i++) {
       int compensation = neckControl.compensatedTraceHalfWidth[i] - neckControl.traceHalfWidth[i];
-      neckControl.traceHalfWidth[i] = Math.min(neckControl.traceHalfWidth[i], neckHalfWidth);
+      neckControl.traceHalfWidth[i] = Math.min(neckControl.traceHalfWidth[i], retryHalfWidths[i]);
       neckControl.compensatedTraceHalfWidth[i] = neckControl.traceHalfWidth[i] + compensation;
       neckControl.updateTraceClearanceOffset(i, router.board);
     }
@@ -486,6 +573,7 @@ final class AutorouteConnectionRouter {
             timeLimit,
             router.isRetainAutorouteDatabase());
     long neckMazeSearchStart = BatchAutorouter.isBenchmarkProfileEnabled() ? System.nanoTime() : 0;
+    neckSearchRan = true;
     AutorouteAttemptResult neckResult =
         neckEngine.autorouteConnection(
             routeStartSet, routeDestSet, neckControl, rippedItemList, ripupCosts);
@@ -508,16 +596,33 @@ final class AutorouteConnectionRouter {
     if (BatchAutorouter.isBenchmarkProfileEnabled()) {
       router.addProfileOptChangedAreaNanos(System.nanoTime() - neckPullTightStart);
     }
+    if (router.settings.isNeckRewiden()) {
+      NeckRewidener.Result rewidened =
+          NeckRewidener.rewiden(
+              router.board, routeNetNo, originalControl.traceHalfWidth, maxItemIdBeforeRetry);
+      router.addNeckRewiden(rewidened);
+    }
     if (!quiet) {
       Net routeNet = router.board.rules.nets.get(routeNetNo);
+      int loggedHalfWidth = fraction > 0 ? firstActiveHalfWidth(neckControl) : neckHalfWidth;
       FRLogger.info(
           (planned ? "Retry plan routed net '" : "Necked retry routed net '")
               + (routeNet != null ? routeNet.name : "#" + routeNetNo)
               + "' at "
-              + Math.round(2 * neckHalfWidth * router.board.communication.boardUnitSize(Unit.UM))
-              + " um trace width.");
+              + Math.round(2 * loggedHalfWidth * router.board.communication.boardUnitSize(Unit.UM))
+              + " um trace width"
+              + (fraction > 0 ? " (neck step " + fraction + " of the class width)." : "."));
     }
     return neckResult;
+  }
+
+  private static int firstActiveHalfWidth(AutorouteControl control) {
+    for (int i = 0; i < control.layerCount; i++) {
+      if (control.layerActive[i]) {
+        return control.traceHalfWidth[i];
+      }
+    }
+    return control.traceHalfWidth.length > 0 ? control.traceHalfWidth[0] : 0;
   }
 
   /**

@@ -643,6 +643,59 @@ public class RouterSettings implements Serializable, Cloneable {
     }
   }
 
+  /** Whether necked connections are widened back to class width where it fits (neck_rewiden). */
+  public boolean isNeckRewiden() {
+    return autorouter != null && Boolean.TRUE.equals(autorouter.neckRewiden);
+  }
+
+  /**
+   * The fractions of the class width of {@code neck_steps}, in the order given; empty when unset.
+   * Entries that are not numbers greater than 0 and less than 1 are left out (see {@link
+   * #parseNeckSteps}).
+   */
+  public double[] getNeckStepFractions() {
+    return parseNeckSteps(autorouter != null ? autorouter.neckSteps : null, null);
+  }
+
+  /**
+   * Parses a {@code neck_steps} list: comma-separated fractions of the class width, each greater
+   * than 0 and less than 1. Blank entries and repeats are skipped.
+   *
+   * @param invalid receives the entries that are not such fractions; may be {@code null}
+   */
+  public static double[] parseNeckSteps(String spec, List<String> invalid) {
+    if (spec == null || spec.isBlank()) {
+      return new double[0];
+    }
+    List<Double> fractions = new ArrayList<>();
+    for (String token : spec.split(",")) {
+      String trimmed = token.trim();
+      if (trimmed.isEmpty()) {
+        continue;
+      }
+      double value;
+      try {
+        value = Double.parseDouble(trimmed);
+      } catch (NumberFormatException e) {
+        value = Double.NaN;
+      }
+      if (!(value > 0 && value < 1)) {
+        if (invalid != null) {
+          invalid.add(trimmed);
+        }
+        continue;
+      }
+      if (!fractions.contains(value)) {
+        fractions.add(value);
+      }
+    }
+    double[] result = new double[fractions.size()];
+    for (int i = 0; i < result.length; i++) {
+      result[i] = fractions.get(i);
+    }
+    return result;
+  }
+
   /** The via costs of a net of a priority net class. */
   public int getPriorityViaCosts() {
     return autorouter != null && autorouter.priorityViaCosts != null
@@ -1434,6 +1487,19 @@ public class RouterSettings implements Serializable, Cloneable {
           this.validationWarnings.add(warning);
           layer.undesiredDirectionTraceCost = 0.1;
         }
+      }
+    }
+
+    if (this.autorouter != null && this.autorouter.neckSteps != null) {
+      List<String> invalid = new ArrayList<>();
+      parseNeckSteps(this.autorouter.neckSteps, invalid);
+      for (String entry : invalid) {
+        String warning =
+            "neck_steps entry '"
+                + entry
+                + "' ignored: each step is a fraction of the class width above 0 and below 1";
+        FRLogger.warn(warning);
+        this.validationWarnings.add(warning);
       }
     }
 

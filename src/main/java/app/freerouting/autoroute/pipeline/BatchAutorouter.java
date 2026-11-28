@@ -11,6 +11,7 @@ import app.freerouting.board.model.items.Item;
 import app.freerouting.board.model.items.Pin;
 import app.freerouting.board.model.items.Trace;
 import app.freerouting.board.model.items.Via;
+import app.freerouting.board.model.structure.Unit;
 import app.freerouting.core.RoutingJob;
 import app.freerouting.core.StoppableThread;
 import app.freerouting.core.results.RoutingResultManifest;
@@ -159,6 +160,18 @@ public final class BatchAutorouter extends NamedAlgorithm {
 
   public int startNeckedRouted;
   public int startNeckedFailed;
+
+  /** router.autorouter.neck_rewiden: narrow traces of necked connections looked at. */
+  int neckRewidenTraces;
+
+  /** router.autorouter.neck_rewiden: traces widened at least in part. */
+  int neckRewidenWidened;
+
+  /** router.autorouter.neck_rewiden: trace length now wider than the neck, in board units. */
+  double neckRewidenLength;
+
+  /** router.autorouter.neck_rewiden: trace length now at the class width, in board units. */
+  double neckRewidenClassWidthLength;
 
   private BallEscapeOrder ballEscapeOrder;
   private boolean ballEscapeOrderFound;
@@ -980,5 +993,34 @@ public final class BatchAutorouter extends NamedAlgorithm {
 
   public int getStartNeckedFailed() {
     return startNeckedFailed;
+  }
+
+  void addNeckRewiden(NeckRewidener.Result result) {
+    neckRewidenTraces += result.traces();
+    neckRewidenWidened += result.widened();
+    neckRewidenLength += result.widenedLength();
+    neckRewidenClassWidthLength += result.classWidthLength();
+  }
+
+  /** Narrow traces of necked connections that neck_rewiden looked at. */
+  public int getNeckRewidenTraces() {
+    return neckRewidenTraces;
+  }
+
+  /** Traces that neck_rewiden widened at least in part. */
+  public int getNeckRewidenWidened() {
+    return neckRewidenWidened;
+  }
+
+  /** Trace length, in micrometres, that neck_rewiden widened beyond the neck. */
+  public double getNeckRewidenLengthUm() {
+    return board == null ? 0 : neckRewidenLength * board.communication.boardUnitSize(Unit.UM);
+  }
+
+  /** Trace length, in micrometres, that neck_rewiden set back to the full class width. */
+  public double getNeckRewidenClassWidthLengthUm() {
+    return board == null
+        ? 0
+        : neckRewidenClassWidthLength * board.communication.boardUnitSize(Unit.UM);
   }
 }

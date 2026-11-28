@@ -133,6 +133,30 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Boolean startNecked;
 
   /**
+   * Whether a connection that routed only at a neck width (the necked retry, or {@code
+   * start_necked}) is widened again right after it is inserted: each of its narrow traces is set
+   * back to the class width wherever that width fits without a clearance violation (else to 3/4 or
+   * 1/2 of it), and stays narrow only where it must, so that later connections route around the
+   * wide copper. Unset or false: the connection keeps the neck width over its whole length.
+   */
+  @SerializedName("neck_rewiden")
+  @Schema(description = "Widen a necked connection back to class width wherever it fits")
+  public Boolean neckRewiden;
+
+  /**
+   * Comma-separated fractions of the class width (each greater than 0 and less than 1, for example
+   * {@code "0.5"} or {@code "0.75,0.5"}) at which a connection that failed at its class width is
+   * retried, in order, before the neck width ({@code neck_width_um}); a step is never narrower than
+   * the neck. Unset or empty: the connection is retried at the neck width only.
+   */
+  @SerializedName("neck_steps")
+  @Schema(
+      description =
+          "Comma-separated class-width fractions tried before the neck width (empty: neck only)",
+      example = "0.75,0.5")
+  public String neckSteps;
+
+  /**
    * Erik Gavriluk (freerouting.net): comma-separated routing fallback strategies, tried in order
    * when the pass loop gives up with unrouted connections or new clearance violations.
    */

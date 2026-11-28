@@ -170,6 +170,20 @@ Like every other section, these values come from `freerouting.json`, `FREEROUTIN
       is `false`. CLI: `--router.autorouter.plane_as_priority=true`.
     - **`plane_share_gap_um`**: With `plane_as_priority`, two plane pads at most this far apart
       edge to edge (no room for a via between them) may share one via. Default is `500`.
+    - **`neck_rewiden`**: After a connection routes only necked (the `neck_width_um` retry or
+      `start_necked`), widen its traces back to the class width wherever that width fits without a
+      clearance violation (else to 3/4 or 1/2 of it), right after the connection is inserted, so
+      that later connections route around the wide copper; the trace stays narrow only where it
+      must. A segment that does not fit as a whole is cut where its wide part ends. A replacement
+      that would violate clearance or break the connection is undone. Polyline traces only; vias
+      keep their padstack. Default is `false`. The job log reports
+      `neck_rewiden: traces=N widened=K length_um_widened=L length_um_class_width=C`.
+      CLI: `--router.autorouter.neck_rewiden=true`.
+    - **`neck_steps`**: Comma-separated fractions of the class width (each above 0 and below 1),
+      tried in order as necked retries before the neck width when a connection fails at its class
+      width, so that it necks only as far as it must. A step is never narrower than the neck
+      (`neck_width_um` or the automatic neck); invalid entries are ignored with a warning. Default
+      is empty (retry at the neck width only). CLI: `--router.autorouter.neck_steps=0.75,0.5`.
     - **`max_threads`**: Stage-specific autorouter worker-thread limit. Canonical CLI is
       `--router.autorouter.max_threads`. Bounded by the global `--router.max_threads` ceiling.
       The autorouter stage currently runs single-threaded; this setting is reserved for future multi-threaded passes.
