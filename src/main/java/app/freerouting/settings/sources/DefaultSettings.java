@@ -209,6 +209,7 @@ public class DefaultSettings implements SettingsSource {
     settings.automaticNeckdown = true;
     settings.autorouter.ignoreNetClasses = new String[0];
     settings.autorouter.neckdownNetClasses = new String[0];
+    settings.autorouter.startNeckedExemptClasses = new String[0];
     settings.autorouter.startNecked = true;
     settings.autorouter.fallbackStrategies = DEFAULT_FALLBACK_STRATEGIES;
     settings.autorouter.fallbackSearchBudgetPercent = DEFAULT_FALLBACK_SEARCH_BUDGET_PERCENT;

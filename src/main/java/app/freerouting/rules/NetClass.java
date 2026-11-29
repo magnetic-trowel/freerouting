@@ -40,6 +40,13 @@ public class NetClass implements Serializable, ItemInfoPrinter.Printable {
    */
   public boolean isNeckdownExcluded;
 
+  /**
+   * Never routed start-necked: {@code router.autorouter.start_necked_exempt_classes} names this
+   * class, so every connection of its nets tries the class width first, also after an earlier
+   * connection needed the necked retry.
+   */
+  public boolean isStartNeckedExempt;
+
   private String name;
   private ViaRule viaRule;
   private int traceClearanceClass;
@@ -138,6 +145,7 @@ public class NetClass implements Serializable, ItemInfoPrinter.Printable {
     this.isIgnoredByAutorouter = other.isIgnoredByAutorouter;
     this.isRoutedFirst = other.isRoutedFirst;
     this.isNeckdownExcluded = other.isNeckdownExcluded;
+    this.isStartNeckedExempt = other.isStartNeckedExempt;
     this.viaRule = other.viaRule;
     this.traceClearanceClass = other.traceClearanceClass;
     this.shoveFixed = other.shoveFixed;

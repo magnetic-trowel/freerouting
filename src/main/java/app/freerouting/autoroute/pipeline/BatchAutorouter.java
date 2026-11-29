@@ -157,6 +157,18 @@ public final class BatchAutorouter extends NamedAlgorithm {
    */
   boolean startNecked;
 
+  /**
+   * False if the net's class is named in {@code router.autorouter.start_necked_exempt_classes}:
+   * such a net is never put in neckedRouteNets, so it tries its class width on every connection.
+   */
+  boolean startNeckedApplies(int netNo) {
+    if (board == null || board.rules == null || netNo <= 0) {
+      return true;
+    }
+    Net net = board.rules.nets.get(netNo);
+    return net == null || !net.isStartNeckedExempt();
+  }
+
   public int startNeckedRouted;
   public int startNeckedFailed;
 
@@ -250,8 +262,8 @@ public final class BatchAutorouter extends NamedAlgorithm {
 
   /**
    * The job's work budget (autorouter.max_work) inside a pass: the pass loop sets it before each
-   * pass to tell whether the budget is spent counting the pass's work so far, and the pass checks it
-   * before each item. Null: no budget, and a pass runs to its end.
+   * pass to tell whether the budget is spent counting the pass's work so far, and the pass checks
+   * it before each item. Null: no budget, and a pass runs to its end.
    */
   java.util.function.BooleanSupplier workBudgetSpent;
 
@@ -335,6 +347,7 @@ public final class BatchAutorouter extends NamedAlgorithm {
       for (Trace trace : board.getTraces()) {
         if (trace.netCount() == 1
             && board.rules.nets.get(trace.getNetNumber(0)) != null
+            && !board.rules.nets.get(trace.getNetNumber(0)).isStartNeckedExempt()
             && trace.getHalfWidth()
                 < board.rules.getTraceHalfWidth(trace.getNetNumber(0), trace.getLayer())) {
           neckedRouteNets.add(trace.getNetNumber(0));

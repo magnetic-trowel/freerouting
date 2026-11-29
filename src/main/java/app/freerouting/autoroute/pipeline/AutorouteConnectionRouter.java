@@ -304,7 +304,8 @@ final class AutorouteConnectionRouter {
       if (router.startNecked
           && !escaping
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings, routeNetNo) > 0
-          && router.neckedRouteNets.contains(routeNetNo)) {
+          && router.neckedRouteNets.contains(routeNetNo)
+          && router.startNeckedApplies(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
         AutorouteAttemptResult started =
             retryConnectionNecked(
@@ -497,7 +498,9 @@ final class AutorouteConnectionRouter {
       return planned ? neckResult : null;
     }
 
-    router.neckedRouteNets.add(routeNetNo);
+    if (router.startNeckedApplies(routeNetNo)) {
+      router.neckedRouteNets.add(routeNetNo);
+    }
 
     long neckPullTightStart = BatchAutorouter.isBenchmarkProfileEnabled() ? System.nanoTime() : 0;
     router.board.optChangedArea(

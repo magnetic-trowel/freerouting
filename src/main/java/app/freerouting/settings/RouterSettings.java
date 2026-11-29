@@ -630,6 +630,7 @@ public class RouterSettings implements Serializable, Cloneable {
     for (int i = 0; i < board.rules.netClasses.count(); i++) {
       board.rules.netClasses.get(i).isRoutedFirst = false;
       board.rules.netClasses.get(i).isNeckdownExcluded = false;
+      board.rules.netClasses.get(i).isStartNeckedExempt = false;
     }
     if (this.autorouter == null) {
       return;
@@ -649,6 +650,10 @@ public class RouterSettings implements Serializable, Cloneable {
         NetClass netClass = board.rules.netClasses.get(i);
         netClass.isNeckdownExcluded = !necked.contains(netClass);
       }
+    }
+    for (NetClass netClass :
+        resolveNetClasses(board.rules, this.autorouter.startNeckedExemptClasses, null)) {
+      netClass.isStartNeckedExempt = true;
     }
   }
 
@@ -1465,9 +1470,12 @@ public class RouterSettings implements Serializable, Cloneable {
       String[][] lists = {
         this.autorouter.ignoreNetClasses,
         this.autorouter.priorityNetClasses,
-        this.autorouter.neckdownNetClasses
+        this.autorouter.neckdownNetClasses,
+        this.autorouter.startNeckedExemptClasses
       };
-      String[] keys = {"ignoreNetClasses", "priorityNetClasses", "neckdownNetClasses"};
+      String[] keys = {
+        "ignoreNetClasses", "priorityNetClasses", "neckdownNetClasses", "startNeckedExemptClasses"
+      };
       for (int k = 0; k < lists.length; k++) {
         List<String> unknown = new ArrayList<>();
         resolveNetClasses(board.rules, lists[k], unknown);

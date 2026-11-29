@@ -131,6 +131,18 @@ public class AutorouterSettings implements Serializable, Cloneable {
       example = "[\"POWER\"]")
   public String[] neckdownNetClasses;
 
+  /**
+   * Net classes left out of {@code start_necked}: their nets try their class width on every
+   * connection, also after a connection of the net needed the necked retry. Empty or unset: none.
+   * Names resolve as for {@code ignore_net_classes}.
+   */
+  @SerializedName("start_necked_exempt_classes")
+  @Schema(
+      description =
+          "Net classes whose nets never start necked: every connection tries the class width first",
+      example = "[\"POWER\"]")
+  public String[] startNeckedExemptClasses;
+
   /** Via costs of the nets of priority_net_classes; unset: the via costs of every other net. */
   @SerializedName("priority_via_costs")
   @Schema(description = "Via costs of the nets of priority_net_classes (unset: via_costs)")
@@ -290,6 +302,9 @@ public class AutorouterSettings implements Serializable, Cloneable {
       }
       if (this.neckdownNetClasses != null) {
         copy.neckdownNetClasses = this.neckdownNetClasses.clone();
+      }
+      if (this.startNeckedExemptClasses != null) {
+        copy.startNeckedExemptClasses = this.startNeckedExemptClasses.clone();
       }
       return copy;
     } catch (CloneNotSupportedException e) {

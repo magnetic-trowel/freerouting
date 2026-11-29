@@ -173,6 +173,15 @@ Like every other section, these values come from `freerouting.json`, `FREEROUTIN
       `automatic_neckdown` and still applies to every net. Names resolve as for
       `ignore_net_classes`; unknown names are reported, and a list naming no class of the board
       turns neck-down off for every net. CLI: `--router.autorouter.neckdown_net_classes=POWER,HV`.
+    - **`start_necked_exempt_classes`**: Net classes left out of `start_necked`. Empty or unset
+      (the default): none, as before. With `start_necked` on, a net that needed the necked retry on
+      one connection (or had a trace narrower than its class when the pass loop started) routes
+      every later connection at the neck width; the nets of these classes do not: every connection
+      tries their class width first and necks only where that fails. Every other net behaves as
+      before. Use it with current-sized power classes, so that one necked connection does not
+      narrow the rest of the net, without changing how signal nets route. Names resolve as for
+      `ignore_net_classes`; unknown names are reported. CLI:
+      `--router.autorouter.start_necked_exempt_classes=POWER,HV`.
     - **`plane_as_priority`**: For nets with a plane on a power layer, leave each SMD pad out of
       the fanout and route it to its plane first, so that it drops into the plane through a via of
       its own instead of being joined to the nearest pad of the net. While it searches, copper of the
