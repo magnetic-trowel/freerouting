@@ -82,7 +82,7 @@ final class DirectPinRouting {
         AutorouteAttemptResult result =
             routeOnLayer(board, settings, thread, pin, net, layer, false);
         if (result.state != AutorouteAttemptState.ROUTED
-            && AutorouteControl.retryNeckHalfWidth(board, settings) > 0
+            && AutorouteControl.retryNeckHalfWidth(board, settings, net) > 0
             && !stopped(thread)) {
           result = routeOnLayer(board, settings, thread, pin, net, layer, true);
         }
@@ -136,7 +136,7 @@ final class DirectPinRouting {
       return new AutorouteAttemptResult(AutorouteAttemptState.FAILED, "Pin layer is inactive.");
     }
     if (neck) {
-      int neckHalfWidth = AutorouteControl.retryNeckHalfWidth(board, settings);
+      int neckHalfWidth = AutorouteControl.retryNeckHalfWidth(board, settings, net);
       if (neckHalfWidth >= control.traceHalfWidth[layer]) {
         return new AutorouteAttemptResult(
             AutorouteAttemptState.FAILED, "Neck width is not narrower than the class width.");

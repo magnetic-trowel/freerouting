@@ -163,6 +163,16 @@ Like every other section, these values come from `freerouting.json`, `FREEROUTIN
       inputs. Names resolve as for `ignore_net_classes`. CLI:
       `--router.autorouter.priority_net_classes=ETH_DIFF,ANALOG`.
     - **`priority_via_costs`**: Via costs of the nets of `priority_net_classes`. Unset: `via_costs`.
+    - **`neckdown_net_classes`**: Net classes that `automatic_neckdown` applies to. Empty or unset
+      (the default): every net, as before. Otherwise, with `automatic_neckdown` on, only the nets of
+      these classes neck down at their pins (the maze search's start and destination pins, the
+      neckdown and micro-neckdown at insertion) and take the necked retry at the automatic neck
+      width, which is then derived from their pads only; every other net routes as with
+      `automatic_neckdown` off. Use it to let current-sized power classes enter small pads without
+      changing how signal nets route near fine-pitch pins. A set `neck_width_um` does not depend on
+      `automatic_neckdown` and still applies to every net. Names resolve as for
+      `ignore_net_classes`; unknown names are reported, and a list naming no class of the board
+      turns neck-down off for every net. CLI: `--router.autorouter.neckdown_net_classes=POWER,HV`.
     - **`plane_as_priority`**: For nets with a plane on a power layer, leave each SMD pad out of
       the fanout and route it to its plane first, so that it drops into the plane through a via of
       its own instead of being joined to the nearest pad of the net. While it searches, copper of the
@@ -194,7 +204,7 @@ Like every other section, these values come from `freerouting.json`, `FREEROUTIN
 - **`plane_as_obstacle`**: Boolean controlling whether conduction areas (copper pours) act as obstacles blocking foreign traces from passing through. Default is `false` (foreign traces may route through fills).
 - **`scoring.start_ripup_costs`**: Cost factor for ripping up existing traces
   (`--router.scoring.start_ripup_costs`).
-- **`automatic_neckdown`**: Enables or disables automatic neckdown of traces. When enabled, a trace may narrow to enter a pad that is narrower than the trace, and a segment that does not fit at its class width may be retried at 3/4, 3/5 or 1/2 of that width, never below `min_trace_width_um` or `neck_width_um` when they are set. When disabled, neither happens, also during fanout.
+- **`automatic_neckdown`**: Enables or disables automatic neckdown of traces (`autorouter.neckdown_net_classes` limits it to some net classes). When enabled, a trace may narrow to enter a pad that is narrower than the trace, and a segment that does not fit at its class width may be retried at 3/4, 3/5 or 1/2 of that width, never below `min_trace_width_um` or `neck_width_um` when they are set. When disabled, neither happens, also during fanout.
 - **`min_trace_width_um`**: The narrowest trace width, in micrometres, that automatic narrowing may produce: neckdown into pads, the narrower retry of a segment, and the `neck_width_um` retries. Set it to the board's minimum track width (in KiCad, the board setup's minimum track width), because a Specctra DSN does not carry one. Default `0` (no minimum), which leaves routing unchanged. Example: `--router.min_trace_width_um=200`.
 - **`neck_width_um`**: The trace width, in micrometres, at which a connection that failed at its net-class width is retried once (and that `start_necked` uses for nets that needed it before). Default `0`: automatic. When a net class is wider than an SMD pad it has to leave, so a class-width trace cannot get out between the neighbouring pads of a fine-pitch part, the retry uses two thirds of the narrowest such pad; boards without such a pad route as if necking were off. Never below `min_trace_width_um`. A negative value, or `automatic_neckdown` off, turns necked retries off. Example: `--router.neck_width_um=200`.
 - **`fallback_via_diameter_um`** and **`fallback_via_drill_um`**: The copper and drill diameter, in micrometres, of a through via that net classes get when the design gives them no usable via. KiCad writes the via of a net class whose via size is not set in the project as a padstack of size -0.001, which Freerouting does not read; a class left without any via cannot change layers. Set both (the diameter larger than the drill) to give such classes one through via; the via is named as KiCad names it (`Via[0-<last layer>]_<diameter>:<drill>_um`), so KiCad reads the drill back when it imports the session. Unset by default (no fallback via): Freerouting then logs one warning naming the dropped via padstacks and the affected net classes. Better still, set the via sizes in KiCad (Board Setup > Net Classes) and export again. Example: `--router.fallback_via_diameter_um=600 --router.fallback_via_drill_um=300`.

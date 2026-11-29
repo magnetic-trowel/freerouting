@@ -1,0 +1,28 @@
+(pcb neckdown-net-classes-fine-pitch
+  (resolution um 1)
+  (unit um)
+  (structure
+    (layer top (type signal))
+    (boundary (rect pcb 0 0 20000 12000))
+    (via V)
+    (rule (width 300) (clearance 200))
+  )
+  (placement
+    (component FINE (place U1 5000 9000 front 0) (place U2 5000 3000 front 0))
+    (component BIG (place J1 15000 9000 front 0) (place J2 15000 3000 front 0))
+  )
+  (library
+    (image FINE (pin SP 1 -650 0) (pin SP 2 0 0) (pin SP 3 650 0))
+    (image BIG (pin BP 1 0 0))
+    (padstack SP (shape (rect top -125 -400 125 400)) (attach off))
+    (padstack BP (shape (circle top 1500)) (attach off))
+    (padstack V (shape (circle top 600)) (attach off))
+  )
+  (network
+    (net SIG (pins U2-2 J2-1))
+    (net PWR (pins U1-2 J1-1))
+    (class SIGNAL SIG (rule (width 300)))
+    (class POWER PWR (rule (width 1000)))
+  )
+  (wiring)
+)

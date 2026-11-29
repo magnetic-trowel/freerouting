@@ -97,6 +97,14 @@ public class Net implements Comparable<Net>, ItemInfoPrinter.Printable, Serializ
     return this.netClass != null && this.netClass.isRoutedFirst;
   }
 
+  /**
+   * False if the class of this net is left out of automatic neck-down
+   * (router.autorouter.neckdown_net_classes names other classes).
+   */
+  public boolean isNeckdownAllowed() {
+    return this.netClass == null || !this.netClass.isNeckdownExcluded;
+  }
+
   /** Sets the class of this net. */
   public void setClass(NetClass netClass) {
     this.netClass = netClass;

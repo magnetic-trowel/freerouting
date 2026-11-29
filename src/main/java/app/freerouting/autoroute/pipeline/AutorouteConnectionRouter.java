@@ -303,7 +303,7 @@ final class AutorouteConnectionRouter {
       // and, when it routes, displace the neighbours the neck fits beside.
       if (router.startNecked
           && !escaping
-          && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
+          && AutorouteControl.retryNeckHalfWidth(router.board, router.settings, routeNetNo) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
         AutorouteAttemptResult started =
@@ -393,7 +393,7 @@ final class AutorouteConnectionRouter {
       if ((autorouteResult.state == AutorouteAttemptState.FAILED
               || autorouteResult.state == AutorouteAttemptState.INSERT_ERROR)
           && !escaping
-          && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0) {
+          && AutorouteControl.retryNeckHalfWidth(router.board, router.settings, routeNetNo) > 0) {
         if (attempt.rollsBack) {
           // The necked retry starts from the board before the failed attempt.
           attempt.rollbackForRetry();
@@ -449,7 +449,8 @@ final class AutorouteConnectionRouter {
       TimeLimit timeLimit,
       boolean planned,
       boolean quiet) {
-    int neckHalfWidth = AutorouteControl.retryNeckHalfWidth(router.board, router.settings);
+    int neckHalfWidth =
+        AutorouteControl.retryNeckHalfWidth(router.board, router.settings, routeNetNo);
     if (neckHalfWidth <= 0) {
       return null;
     }

@@ -33,6 +33,13 @@ public class NetClass implements Serializable, ItemInfoPrinter.Printable {
    */
   public boolean isRoutedFirst;
 
+  /**
+   * Routed without automatic neck-down: {@code router.autorouter.neckdown_net_classes} names other
+   * classes, so the autorouter neither necks this class's traces at pins nor retries them at the
+   * automatic neck width.
+   */
+  public boolean isNeckdownExcluded;
+
   private String name;
   private ViaRule viaRule;
   private int traceClearanceClass;
@@ -130,6 +137,7 @@ public class NetClass implements Serializable, ItemInfoPrinter.Printable {
         new DefaultItemClearanceClasses(other.defaultItemClearanceClasses);
     this.isIgnoredByAutorouter = other.isIgnoredByAutorouter;
     this.isRoutedFirst = other.isRoutedFirst;
+    this.isNeckdownExcluded = other.isNeckdownExcluded;
     this.viaRule = other.viaRule;
     this.traceClearanceClass = other.traceClearanceClass;
     this.shoveFixed = other.shoveFixed;

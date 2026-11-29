@@ -118,6 +118,19 @@ public class AutorouterSettings implements Serializable, Cloneable {
       example = "[\"ETH_DIFF\", \"ANALOG\"]")
   public String[] priorityNetClasses;
 
+  /**
+   * Net classes that automatic neck-down applies to: with {@code automatic_neckdown} on, only their
+   * nets neck at pins (and take the automatic neck-width retry); every other net routes as with
+   * {@code automatic_neckdown} off. Empty or unset: every net. Names resolve as for {@code
+   * ignore_net_classes}.
+   */
+  @SerializedName("neckdown_net_classes")
+  @Schema(
+      description =
+          "Net classes automatic neckdown applies to (empty: all); other nets route without it",
+      example = "[\"POWER\"]")
+  public String[] neckdownNetClasses;
+
   /** Via costs of the nets of priority_net_classes; unset: the via costs of every other net. */
   @SerializedName("priority_via_costs")
   @Schema(description = "Via costs of the nets of priority_net_classes (unset: via_costs)")
@@ -274,6 +287,9 @@ public class AutorouterSettings implements Serializable, Cloneable {
       }
       if (this.priorityNetClasses != null) {
         copy.priorityNetClasses = this.priorityNetClasses.clone();
+      }
+      if (this.neckdownNetClasses != null) {
+        copy.neckdownNetClasses = this.neckdownNetClasses.clone();
       }
       return copy;
     } catch (CloneNotSupportedException e) {

@@ -629,6 +629,7 @@ public class RouterSettings implements Serializable, Cloneable {
     }
     for (int i = 0; i < board.rules.netClasses.count(); i++) {
       board.rules.netClasses.get(i).isRoutedFirst = false;
+      board.rules.netClasses.get(i).isNeckdownExcluded = false;
     }
     if (this.autorouter == null) {
       return;
@@ -641,6 +642,25 @@ public class RouterSettings implements Serializable, Cloneable {
         resolveNetClasses(board.rules, this.autorouter.priorityNetClasses, null)) {
       netClass.isRoutedFirst = true;
     }
+    if (hasEntries(this.autorouter.neckdownNetClasses)) {
+      List<NetClass> necked =
+          resolveNetClasses(board.rules, this.autorouter.neckdownNetClasses, null);
+      for (int i = 0; i < board.rules.netClasses.count(); i++) {
+        NetClass netClass = board.rules.netClasses.get(i);
+        netClass.isNeckdownExcluded = !necked.contains(netClass);
+      }
+    }
+  }
+
+  private static boolean hasEntries(String[] listed) {
+    if (listed != null) {
+      for (String name : listed) {
+        if (name != null && !name.isBlank()) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** The via costs of a net of a priority net class. */
@@ -1442,8 +1462,12 @@ public class RouterSettings implements Serializable, Cloneable {
         && board.rules != null
         && board.rules.netClasses != null
         && this.autorouter != null) {
-      String[][] lists = {this.autorouter.ignoreNetClasses, this.autorouter.priorityNetClasses};
-      String[] keys = {"ignoreNetClasses", "priorityNetClasses"};
+      String[][] lists = {
+        this.autorouter.ignoreNetClasses,
+        this.autorouter.priorityNetClasses,
+        this.autorouter.neckdownNetClasses
+      };
+      String[] keys = {"ignoreNetClasses", "priorityNetClasses", "neckdownNetClasses"};
       for (int k = 0; k < lists.length; k++) {
         List<String> unknown = new ArrayList<>();
         resolveNetClasses(board.rules, lists[k], unknown);
