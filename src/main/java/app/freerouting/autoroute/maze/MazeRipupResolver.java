@@ -106,6 +106,12 @@ final class MazeRipupResolver {
         !ctrl.removeUnconnectedVias && ctrl.ripupCosts <= (ctrl.settings.getStartRipupCosts() * 2);
     if (obstacleItem instanceof Trace obstacleTrace) {
       costFactor = obstacleTrace.getHalfWidth();
+      int floor = ctrl.narrowFloorHalfWidth;
+      if (floor > 0 && RipupNarrower.narrowable(obstacleTrace, floor)) {
+        // HaslamPCB narrow_before_ripup: the core up to the neck costs a rip-up, the width beyond
+        // it only narrow_cost of one (RipupNarrower narrows the trace instead of ripping it)
+        costFactor = floor + ctrl.narrowCost * (obstacleTrace.getHalfWidth() - floor);
+      }
       if (preserveFanoutProtection) {
         fanoutViaCostFactor = calcFanoutViaRipupCostFactor(obstacleTrace);
       }

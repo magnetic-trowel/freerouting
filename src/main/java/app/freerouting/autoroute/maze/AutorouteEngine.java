@@ -19,6 +19,7 @@ import app.freerouting.board.facade.RoutingBoard;
 import app.freerouting.board.model.items.Item;
 import app.freerouting.board.searchtree.SearchTreeObject;
 import app.freerouting.board.searchtree.ShapeSearchTree;
+import app.freerouting.board.trace.PolylineTrace;
 import app.freerouting.datastructures.Stoppable;
 import app.freerouting.datastructures.TimeLimit;
 import app.freerouting.geometry.planar.IntBox;
@@ -239,6 +240,20 @@ public class AutorouteEngine {
       return new AutorouteAttemptResult(
           AutorouteAttemptState.SKIPPED,
           "No new connections were made between " + describeConnection(startSet, destSet) + ".");
+    }
+
+    // HaslamPCB narrow_before_ripup: the found route would rip wider traces whose connections lose
+    // nothing else. Narrow them to the neck along their own paths and search again: the room they
+    // gave up is free now, and only their cores are obstacles (ripped at the full cost if need be).
+    // The narrowed traces are re-widened wherever the new connection leaves room; if the second
+    // search finds nothing, they are restored and the connection is routed as before.
+    if (ctrl.narrowFloorHalfWidth > 0 && !ctrl.narrowRetry) {
+      java.util.List<PolylineTrace> narrowable =
+          RipupNarrower.candidates(rippedItemList, ctrl.narrowFloorHalfWidth);
+      if (!narrowable.isEmpty()) {
+        return RipupNarrower.narrowThenRoute(
+            this, board, narrowable, startSet, destSet, ctrl, rippedItemList, ripupCosts);
+      }
     }
 
     // Delete the ripped connections while observers see the insert that follows.

@@ -128,6 +128,24 @@ public class AutorouterSettings implements Serializable, Cloneable {
    * route at the neck width directly on later connections (skipping redundant class-width
    * searches).
    */
+  /**
+   * HaslamPCB: a wider trace in the way of a connection is narrowed toward the neck width (the
+   * board's neck_width_um, else its narrowest legal width) along the stretch the new route needs,
+   * and ripped only where even the neck width does not clear: a power trace routed wide first gives
+   * way to the connections routed after it instead of being torn up or making them detour.
+   */
+  @SerializedName("narrow_before_ripup")
+  @Schema(description = "Narrow a wider trace in the way before ripping it up (HaslamPCB)")
+  public Boolean narrowBeforeRipup;
+
+  /**
+   * HaslamPCB, with narrow_before_ripup: the rip-up cost of the part of a trace beyond the neck
+   * width, as a share of ripping it (0..1): the core up to the neck costs a full rip-up.
+   */
+  @SerializedName("narrow_cost")
+  @Schema(description = "Rip-up cost share of the width a trace may give up (HaslamPCB)")
+  public Double narrowCost;
+
   @SerializedName("start_necked")
   @Schema(description = "Whether nets requiring necking route at neck width directly")
   public Boolean startNecked;

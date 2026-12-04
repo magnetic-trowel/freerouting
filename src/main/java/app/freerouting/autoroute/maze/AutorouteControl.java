@@ -38,6 +38,18 @@ public class AutorouteControl {
    */
   public final int minNeckdownHalfWidth;
 
+  /**
+   * HaslamPCB narrow_before_ripup: a wider trace in the way is narrowed toward this half width
+   * before it is ripped up (0: off). See {@link RipupNarrower}.
+   */
+  public final int narrowFloorHalfWidth;
+
+  /** HaslamPCB narrow_cost: the rip-up cost share of the width beyond narrowFloorHalfWidth. */
+  public final double narrowCost;
+
+  /** HaslamPCB: set while a connection is searched again after narrowing (no second narrowing). */
+  public boolean narrowRetry;
+
   /** Defines for each layer, if it may be used for routing. */
   public final boolean[] layerActive;
 
@@ -238,6 +250,11 @@ public class AutorouteControl {
     removeUnconnectedVias = true;
     withNeckdown = settings.getAutomaticNeckdown();
     minNeckdownHalfWidth = neckHalfWidth(board, settings);
+    boolean narrowFirst =
+        settings.autorouter != null && Boolean.TRUE.equals(settings.autorouter.narrowBeforeRipup);
+    narrowFloorHalfWidth = narrowFirst ? minNeckdownHalfWidth : 0;
+    Double share = settings.autorouter != null ? settings.autorouter.narrowCost : null;
+    narrowCost = share == null ? 0.25 : Math.max(0.0, Math.min(1.0, share));
     tidyRegionWidth = Integer.MAX_VALUE;
     pullTightAccuracy = 500;
     maxShoveTraceRecursionDepth = 20;

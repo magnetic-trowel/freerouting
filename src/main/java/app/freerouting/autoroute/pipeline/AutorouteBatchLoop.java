@@ -782,6 +782,12 @@ final class AutorouteBatchLoop {
               + " did not route.");
     }
 
+    if (app.freerouting.autoroute.maze.RipupNarrower.ROUTED.get()
+            + app.freerouting.autoroute.maze.RipupNarrower.FELL_BACK.get()
+        > 0) {
+      job.logInfo(app.freerouting.autoroute.maze.RipupNarrower.summary() + ".");
+    }
+
     // Print all profiling results at the end of session
     PerformanceProfiler.printResults();
     PerformanceProfiler.reset();
