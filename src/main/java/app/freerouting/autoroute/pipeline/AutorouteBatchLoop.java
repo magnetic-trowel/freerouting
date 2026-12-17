@@ -779,7 +779,7 @@ final class AutorouteBatchLoop {
               + router.startNeckedRouted
               + " connection(s) of nets that needed the neck before routed at the neck width without a class-width search, "
               + router.startNeckedFailed
-              + " did not route.");
+              + " did not and went on to the class-width search.");
     }
 
     if (router.startNeedRouted + router.startNeedFailed > 0) {

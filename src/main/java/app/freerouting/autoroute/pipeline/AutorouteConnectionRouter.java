@@ -351,23 +351,28 @@ final class AutorouteConnectionRouter {
           router.startCurrentAtClass++;
         } else {
           AutorouteAttemptResult started =
-              retryConnectionNecked(
-                  routeNetNo,
-                  autorouteControl,
-                  currentViaCosts,
-                  routeStartSet,
-                  routeDestSet,
-                  rippedItemList,
-                  ripupCosts,
-                  ripupPassNo,
-                  timeLimit,
-                  /* planned= */ true,
-                  /* quiet= */ true);
-          if (started != null) {
-            if (started.state != AutorouteAttemptState.ROUTED) {
-              router.startNeckedFailed++;
-              return started;
+              router.neckedStartBlockedForTest
+                  ? new AutorouteAttemptResult(AutorouteAttemptState.FAILED)
+                  : retryConnectionNecked(
+                      routeNetNo,
+                      autorouteControl,
+                      currentViaCosts,
+                      routeStartSet,
+                      routeDestSet,
+                      rippedItemList,
+                      ripupCosts,
+                      ripupPassNo,
+                      timeLimit,
+                      /* planned= */ true,
+                      /* quiet= */ true);
+          if (started != null && started.state != AutorouteAttemptState.ROUTED) {
+            // HaslamPCB: a necked start is a shortcut, never the last word: when the neck does not
+            // route, the connection goes the normal way (class width, need retry, necked retry)
+            router.startNeckedFailed++;
+            if (attempt.rollsBack) {
+              attempt.rollbackForRetry();
             }
+          } else if (started != null) {
             AutorouteAttemptResult rejection =
                 applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
             if (rejection != null) {

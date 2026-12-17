@@ -50,12 +50,19 @@ class RetryNeedWidthTest {
         (network (net X (pins A-1 B-1))))
       """;
 
+  // the same with a 1300 um gap: the class width passes
+  private static final String WIDE_DSN = DSN.replace("4650", "4350").replace("5350", "5650");
+
   private record Setup(RoutingBoard board, BatchAutorouter router, Pin a, int x) {}
 
   private static Setup prepare(String retryWidths) {
+    return prepare(retryWidths, DSN);
+  }
+
+  private static Setup prepare(String retryWidths, String dsn) {
     BoardReadResult result =
         DsnReader.readBoard(
-            new ByteArrayInputStream(DSN.getBytes(StandardCharsets.UTF_8)), null, null, "retryneed");
+            new ByteArrayInputStream(dsn.getBytes(StandardCharsets.UTF_8)), null, null, "retryneed");
     assertInstanceOf(BoardReadResult.Success.class, result);
     RoutingBoard board = (RoutingBoard) ((BoardReadResult.Success) result).board();
     RouterSettings settings = new SettingsMerger(new DefaultSettings()).merge();
@@ -180,6 +187,21 @@ class RetryNeedWidthTest {
     Setup t = prepare("Y:100");
     t.router().settings.automaticNeckdown = false;
     assertFalse(new AutorouteControl(t.board(), t.x(), t.router().settings).withNeckdown);
+  }
+
+  @Test
+  void aFailedNeckedStartGoesOnToTheClassWidth() {
+    // a net that needed the neck before starts necked; when that finds no route, the connection
+    // is searched the normal way and routes at its class width
+    Setup s = prepare(null, WIDE_DSN);
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    s.router().neckedStartBlockedForTest = true;
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(1, s.router().startNeckedFailed);
+    assertEquals(0, s.router().startNeckedRouted);
+    assertMaxHalfWidth(s, 200);
+    assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
   }
 
   @Test
