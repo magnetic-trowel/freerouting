@@ -782,6 +782,15 @@ final class AutorouteBatchLoop {
               + " did not route.");
     }
 
+    if (router.needRetryRouted + router.needRetryFailed > 0) {
+      job.logInfo(
+          "Need-width retry: "
+              + router.needRetryRouted
+              + " connection(s) that failed at class width routed at their class's current need, "
+              + router.needRetryFailed
+              + " fell to the neck width.");
+    }
+
     // Print all profiling results at the end of session
     PerformanceProfiler.printResults();
     PerformanceProfiler.reset();

@@ -1,0 +1,137 @@
+package app.freerouting.autoroute.pipeline;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import app.freerouting.autoroute.AutorouteAttemptResult;
+import app.freerouting.autoroute.AutorouteAttemptState;
+import app.freerouting.autoroute.maze.AutorouteControl;
+import app.freerouting.board.facade.RoutingBoard;
+import app.freerouting.board.model.items.Item;
+import app.freerouting.board.model.items.Pin;
+import app.freerouting.board.model.items.Trace;
+import app.freerouting.core.StoppableThread;
+import app.freerouting.drc.DesignRulesChecker;
+import app.freerouting.io.BoardReadResult;
+import app.freerouting.io.specctra.DsnReader;
+import app.freerouting.settings.RouterSettings;
+import app.freerouting.settings.SettingsMerger;
+import app.freerouting.settings.sources.DefaultSettings;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
+
+/**
+ * HaslamPCB: autorouter.retry_widths_um. A connection whose class width does not fit through a
+ * gap is retried at its class's listed width (the current's need) before the neck width.
+ */
+class RetryNeedWidthTest {
+
+  // a 700 um gap between two keepouts: the 400 um class width (200 clearance each side) does not
+  // pass, 250 um does, and so does the 150 um neck
+  private static final String DSN =
+      """
+      (pcb retryneed (resolution um 1)
+        (structure (layer top (type signal))
+          (boundary (rect pcb 0 0 20000 10000))
+          (keepout (rect top 9000 0 11000 4650))
+          (keepout (rect top 9000 5350 11000 10000))
+          (via V) (rule (width 400) (clearance 200)))
+        (placement (component C (place A 3000 5000 front 0) (place B 17000 5000 front 0)))
+        (library (image C (pin S 1 0 0)) (padstack S (shape (circle top 800)))
+          (padstack V (shape (circle top 600)) (attach off)))
+        (network (net X (pins A-1 B-1))))
+      """;
+
+  private record Setup(RoutingBoard board, BatchAutorouter router, Pin a, int x) {}
+
+  private static Setup prepare(String retryWidths) {
+    BoardReadResult result =
+        DsnReader.readBoard(
+            new ByteArrayInputStream(DSN.getBytes(StandardCharsets.UTF_8)), null, null, "retryneed");
+    assertInstanceOf(BoardReadResult.Success.class, result);
+    RoutingBoard board = (RoutingBoard) ((BoardReadResult.Success) result).board();
+    int x = board.rules.nets.get("X").iterator().next().netNumber;
+    RouterSettings settings = new SettingsMerger(new DefaultSettings()).merge();
+    settings.neckWidthUm = 150.0;
+    settings.autorouter.startNecked = false;
+    settings.setLayerCount(board.getLayerCount());
+    settings.applyBoardSpecificOptimizations(board);
+    if (retryWidths != null) {
+      String cls = board.rules.nets.get(x).getNetClass().getName();
+      settings.autorouter.retryWidthsUm = retryWidths.replace("CLASS", cls);
+    }
+    BatchAutorouter router =
+        new BatchAutorouter(
+            new StoppableThread() {
+              @Override
+              protected void threadAction() {}
+            },
+            board,
+            settings,
+            true,
+            true,
+            settings.getStartRipupCosts(),
+            500);
+    Pin a =
+        board.getPins().stream()
+            .filter(p -> "A".equals(board.components.get(p.getComponentId()).name))
+            .findFirst()
+            .orElseThrow();
+    return new Setup(board, router, a, x);
+  }
+
+  private static AutorouteAttemptResult route(Setup s) {
+    SortedSet<Item> ripped = new TreeSet<>();
+    return new AutorouteConnectionRouter(s.router()).route(s.a(), s.x(), ripped, new HashMap<>(), 1);
+  }
+
+  @Test
+  void withoutRetryWidthsTheConnectionNecksToTheNeckWidth() {
+    Setup s = prepare(null);
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertMaxHalfWidth(s, 75);
+    assertTrue(s.router().getNeckedRouteNets().contains(s.x()));
+  }
+
+  @Test
+  void aListedClassRetriesAtItsNeedFirst() {
+    Setup s = prepare("other:900,CLASS:250");
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(1, s.router().needRetryRouted);
+    assertMaxHalfWidth(s, 125);
+    // a need-width route does not make the net start necked
+    assertFalse(s.router().getNeckedRouteNets().contains(s.x()));
+    assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  @Test
+  void aNeedThatDoesNotFitFallsToTheNeck() {
+    Setup s = prepare("CLASS:350");
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(1, s.router().needRetryFailed);
+    assertMaxHalfWidth(s, 75);
+  }
+
+  @Test
+  void parsesTheList() {
+    assertEquals(250.0, AutorouteControl.retryWidthUm("a:1,haslam_PWR:250", "haslam_PWR"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("a:1", "haslam_PWR"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("haslam_PWR:x", "haslam_PWR"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("haslam_PWR:-5", "haslam_PWR"));
+  }
+
+  private static void assertMaxHalfWidth(Setup s, int halfWidth) {
+    List<Trace> traces = s.board().getTraces().stream().filter(t -> t.containsNet(s.x())).toList();
+    assertFalse(traces.isEmpty());
+    assertTrue(traces.stream().allMatch(t -> t.getHalfWidth() <= halfWidth));
+    assertTrue(traces.stream().anyMatch(t -> t.getHalfWidth() == halfWidth));
+  }
+}

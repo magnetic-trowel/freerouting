@@ -524,6 +524,52 @@ public class AutorouteControl {
     return Math.max(Math.max(1, neckWidth / 2), board.rules.getMinAllowedTraceHalfWidth());
   }
 
+  /**
+   * HaslamPCB: the trace half width, in board units, at which a connection of net {@code netNo}
+   * that failed at its class width is retried before the neck width: its net class's entry in
+   * {@code autorouter.retry_widths_um} (the width the net's current needs), at least the minimum
+   * allowed trace half width; 0 when the class has no entry.
+   */
+  public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
+    if (board == null
+        || settings == null
+        || settings.autorouter == null
+        || settings.autorouter.retryWidthsUm == null
+        || settings.autorouter.retryWidthsUm.isBlank()) {
+      return 0;
+    }
+    Net net = board.rules.nets.get(netNo);
+    if (net == null || net.getNetClass() == null) {
+      return 0;
+    }
+    double um = retryWidthUm(settings.autorouter.retryWidthsUm, net.getNetClass().getName());
+    if (um <= 0) {
+      return 0;
+    }
+    int width = (int) Math.round(board.communication.physicalToBoard(um, Unit.UM));
+    return Math.max(Math.max(1, width / 2), board.rules.getMinAllowedTraceHalfWidth());
+  }
+
+  /** The width (um) listed for {@code className} in a {@code class:um,class:um} list, else 0. */
+  public static double retryWidthUm(String list, String className) {
+    if (list == null || className == null) {
+      return 0;
+    }
+    for (String entry : list.split(",")) {
+      int colon = entry.lastIndexOf(':');
+      if (colon <= 0 || !entry.substring(0, colon).trim().equals(className)) {
+        continue;
+      }
+      try {
+        double um = Double.parseDouble(entry.substring(colon + 1).trim());
+        return um > 0 ? um : 0;
+      } catch (NumberFormatException e) {
+        return 0;
+      }
+    }
+    return 0;
+  }
+
   /** The automatic neck half width per board, computed once: pins and net classes do not change. */
   private static final Map<RoutingBoard, Integer> AUTOMATIC_NECK_HALF_WIDTH =
       Collections.synchronizedMap(new WeakHashMap<>());
