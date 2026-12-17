@@ -126,10 +126,10 @@ public class AutorouterSettings implements Serializable, Cloneable {
   /**
    * HaslamPCB: the nets that carry a planned current, each with the trace width that current needs
    * (comma-separated {@code net:width_um}, the net name percent-encoded: %25 for '%', %2C for ',',
-   * %3A for ':'). Such a net never starts necked (start_necked): a connection tries its need when it
-   * once routed narrower than its class, else its class width; one that fails at class width is
-   * retried at its need, where that lies between the neck and the class width, before the neck. Its
-   * connections neck down at pins as with automatic_neckdown. Other nets are unaffected.
+   * %3A for ':'). Such a net never starts necked (start_necked): a connection is searched at its
+   * class width first; only one that fails there is retried at its need, where that lies between
+   * the neck and the class width, and then at the neck. Its connections neck down at pins as with
+   * automatic_neckdown. Other nets are unaffected.
    */
   @SerializedName("current_net_widths_um")
   @Schema(

@@ -30,6 +30,7 @@ public class AutorouteControl {
   public final ExpansionCostFactor[] traceCosts;
 
   public final double[] bendCosts;
+
   /** Neck-down at pins: automatic_neckdown, or the net carries a planned current. */
   public boolean withNeckdown;
 
@@ -555,9 +556,9 @@ public class AutorouteControl {
 
   /**
    * HaslamPCB: the trace half width, in board units, that the current of net {@code netNo} needs
-   * (its entry in {@code autorouter.current_net_widths_um}), at least the minimum allowed trace half
-   * width; 0 when the net has no entry. A connection that fails at its class width is retried there
-   * before the neck width when it lies between the two.
+   * (its entry in {@code autorouter.current_net_widths_um}), at least the minimum allowed trace
+   * half width; 0 when the net has no entry. A connection that fails at its class width is retried
+   * there before the neck width when it lies between the two.
    */
   public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
     double um = needWidthUm(board, settings, netNo);
@@ -578,7 +579,10 @@ public class AutorouteControl {
 
   private static volatile ParsedWidths parsed = new ParsedWidths("", Map.of());
 
-  /** {net name: um} of a {@code net:um,...} list (names percent-decoded; bad entries left out), cached. */
+  /**
+   * {net name: um} of a {@code net:um,...} list (names percent-decoded; bad entries left out),
+   * cached.
+   */
   static Map<String, Double> retryWidths(String list) {
     if (list == null) {
       return Map.of();
