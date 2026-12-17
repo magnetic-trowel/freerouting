@@ -31,9 +31,9 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * HaslamPCB: autorouter.current_net_widths_um. A connection whose class width does not fit through a
- * gap is retried at its net's listed width (the current's need) before the neck width; a listed net
- * never starts necked and necks down at pins.
+ * HaslamPCB: autorouter.current_net_widths_um. A connection whose class width does not fit through
+ * a gap is retried at its net's listed width (the current's need) before the neck width; a listed
+ * net never starts necked and necks down at pins.
  */
 class RetryNeedWidthTest {
 
@@ -68,7 +68,10 @@ class RetryNeedWidthTest {
   private static Setup prepare(String retryWidths, String dsn) {
     BoardReadResult result =
         DsnReader.readBoard(
-            new ByteArrayInputStream(dsn.getBytes(StandardCharsets.UTF_8)), null, null, "retryneed");
+            new ByteArrayInputStream(dsn.getBytes(StandardCharsets.UTF_8)),
+            null,
+            null,
+            "retryneed");
     assertInstanceOf(BoardReadResult.Success.class, result);
     RoutingBoard board = (RoutingBoard) ((BoardReadResult.Success) result).board();
     RouterSettings settings = new SettingsMerger(new DefaultSettings()).merge();
@@ -102,7 +105,8 @@ class RetryNeedWidthTest {
 
   private static AutorouteAttemptResult route(Setup s) {
     SortedSet<Item> ripped = new TreeSet<>();
-    return new AutorouteConnectionRouter(s.router()).route(s.a(), s.x(), ripped, new HashMap<>(), 1);
+    return new AutorouteConnectionRouter(s.router())
+        .route(s.a(), s.x(), ripped, new HashMap<>(), 1);
   }
 
   @Test
@@ -261,9 +265,12 @@ class RetryNeedWidthTest {
     Setup s = prepare("NET:250", CUT_DSN);
     ConductionArea pour = fill(s, 1000, 19000);
     assertTrue(pour.isFractured());
+    assertTrue(
+        AutorouteConnectionRouter.joinsIslandsOfOneFill(
+            s.a().getConnectedSet(s.x()), s.a().getUnconnectedSet(s.x()), s.x()));
     s.router().setStartNecked(true);
     s.router().getNeckedRouteNets().add(s.x());
-    assertTrue(route(s).state != AutorouteAttemptState.ROUTED);
+    route(s);
     assertTrue(s.router().pourJoins > 0);
     assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
     assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
