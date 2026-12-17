@@ -57,12 +57,12 @@ class RetryNeedWidthTest {
             new ByteArrayInputStream(DSN.getBytes(StandardCharsets.UTF_8)), null, null, "retryneed");
     assertInstanceOf(BoardReadResult.Success.class, result);
     RoutingBoard board = (RoutingBoard) ((BoardReadResult.Success) result).board();
-    int x = board.rules.nets.get("X").iterator().next().netNumber;
     RouterSettings settings = new SettingsMerger(new DefaultSettings()).merge();
     settings.neckWidthUm = 150.0;
     settings.autorouter.startNecked = false;
     settings.setLayerCount(board.getLayerCount());
     settings.applyBoardSpecificOptimizations(board);
+    final int x = board.rules.nets.get("X").iterator().next().netNumber;
     if (retryWidths != null) {
       String cls = board.rules.nets.get(x).getNetClass().getName();
       settings.autorouter.retryWidthsUm = retryWidths.replace("CLASS", cls);
@@ -102,7 +102,7 @@ class RetryNeedWidthTest {
   }
 
   @Test
-  void aListedClassRetriesAtItsNeedFirst() {
+  void listedClassRetriesAtItsNeedFirst() {
     Setup s = prepare("other:900,CLASS:250");
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
     assertEquals(1, s.router().needRetryRouted);
@@ -113,7 +113,7 @@ class RetryNeedWidthTest {
   }
 
   @Test
-  void aNeedThatDoesNotFitFallsToTheNeck() {
+  void needThatDoesNotFitFallsToTheNeck() {
     Setup s = prepare("CLASS:350");
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
     assertEquals(1, s.router().needRetryFailed);
