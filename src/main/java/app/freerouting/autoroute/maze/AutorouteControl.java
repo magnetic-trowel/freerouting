@@ -526,48 +526,71 @@ public class AutorouteControl {
 
   /**
    * HaslamPCB: the trace half width, in board units, at which a connection of net {@code netNo}
-   * that failed at its class width is retried before the neck width: its net class's entry in
-   * {@code autorouter.retry_widths_um} (the width the net's current needs), at least the minimum
-   * allowed trace half width; 0 when the class has no entry.
+   * that failed at its class width is retried before the neck width: the net's entry in {@code
+   * autorouter.retry_net_widths_um} (the width its current needs), at least the minimum allowed
+   * trace half width; 0 when the net has no entry.
    */
   public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
     if (board == null
         || settings == null
         || settings.autorouter == null
-        || settings.autorouter.retryWidthsUm == null
-        || settings.autorouter.retryWidthsUm.isBlank()) {
+        || settings.autorouter.retryNetWidthsUm == null
+        || settings.autorouter.retryNetWidthsUm.isBlank()) {
       return 0;
     }
     Net net = board.rules.nets.get(netNo);
-    if (net == null || net.getNetClass() == null) {
+    if (net == null) {
       return 0;
     }
-    double um = retryWidthUm(settings.autorouter.retryWidthsUm, net.getNetClass().getName());
-    if (um <= 0) {
+    Double um = retryWidths(settings.autorouter.retryNetWidthsUm).get(net.name);
+    if (um == null || um <= 0) {
       return 0;
     }
     int width = (int) Math.round(board.communication.physicalToBoard(um, Unit.UM));
     return Math.max(Math.max(1, width / 2), board.rules.getMinAllowedTraceHalfWidth());
   }
 
-  /** The width (um) listed for {@code className} in a {@code class:um,class:um} list, else 0. */
-  public static double retryWidthUm(String list, String className) {
-    if (list == null || className == null) {
-      return 0;
+  /** The width (um) listed for net {@code netName} in a {@code net:um,net:um} list, else 0. */
+  public static double retryWidthUm(String list, String netName) {
+    Double um = retryWidths(list).get(netName);
+    return um != null ? um : 0;
+  }
+
+  private record ParsedWidths(String list, Map<String, Double> widths) {}
+
+  private static volatile ParsedWidths parsed = new ParsedWidths("", Map.of());
+
+  /** {net name: um} of a {@code net:um,...} list (names percent-decoded; bad entries left out), cached. */
+  static Map<String, Double> retryWidths(String list) {
+    if (list == null) {
+      return Map.of();
     }
+    ParsedWidths p = parsed;
+    if (list.equals(p.list())) {
+      return p.widths();
+    }
+    Map<String, Double> out = new java.util.HashMap<>();
     for (String entry : list.split(",")) {
       int colon = entry.lastIndexOf(':');
-      if (colon <= 0 || !entry.substring(0, colon).trim().equals(className)) {
+      if (colon <= 0) {
         continue;
       }
       try {
         double um = Double.parseDouble(entry.substring(colon + 1).trim());
-        return um > 0 ? um : 0;
+        if (um > 0) {
+          out.put(decode(entry.substring(0, colon).trim()), um);
+        }
       } catch (NumberFormatException e) {
-        return 0;
+        // left out
       }
     }
-    return 0;
+    Map<String, Double> frozen = Map.copyOf(out);
+    parsed = new ParsedWidths(list, frozen);
+    return frozen;
+  }
+
+  private static String decode(String s) {
+    return s.replace("%2C", ",").replace("%3A", ":").replace("%25", "%");
   }
 
   /** The automatic neck half width per board, computed once: pins and net classes do not change. */

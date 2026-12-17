@@ -124,17 +124,19 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Integer priorityViaCosts;
 
   /**
-   * HaslamPCB: per net class (comma-separated {@code class:width_um}), the trace width its current
-   * needs where that is less than its class width. A connection that fails at class width is
-   * retried at this width along its whole length before the neck width.
+   * HaslamPCB: per net (comma-separated {@code net:width_um}, the net name percent-encoded: %25 for
+   * '%', %2C for ',', %3A for ':'), the trace width its current needs where that is less than its
+   * class width. A connection of such a net that fails at class width is retried at this width along
+   * its whole length before the neck width, and a start-necked one starts there.
    */
-  @SerializedName("retry_widths_um")
+  @SerializedName("retry_net_widths_um")
   @Schema(
       description =
-          "HaslamPCB: comma-separated class:width_um pairs; a connection of such a class that fails"
-              + " at class width is retried at that width (its current's need) before the neck width",
-      example = "haslam_PWR:1100")
-  public String retryWidthsUm;
+          "HaslamPCB: comma-separated net:width_um pairs (net names percent-encoded: %25 %2C %3A); a"
+              + " connection of such a net that fails at class width is retried at that width (its"
+              + " current's need) before the neck width",
+      example = "GND:300,%2B3V3:290")
+  public String retryNetWidthsUm;
 
   /**
    * Erik Gavriluk (freerouting.net): whether nets that required necking on earlier connections

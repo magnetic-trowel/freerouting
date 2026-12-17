@@ -786,7 +786,7 @@ final class AutorouteBatchLoop {
       job.logInfo(
           "Start at need: "
               + router.startNeedRouted
-              + " connection(s) of nets that needed a narrower width before routed at their class's current need, "
+              + " connection(s) of nets that needed a narrower width before routed at their net's current need, "
               + router.startNeedFailed
               + " started at the neck width.");
     }
@@ -795,9 +795,26 @@ final class AutorouteBatchLoop {
       job.logInfo(
           "Need-width retry: "
               + router.needRetryRouted
-              + " connection(s) that failed at class width routed at their class's current need, "
+              + " connection(s) that failed at class width routed at their net's current need, "
               + router.needRetryFailed
               + " fell to the neck width.");
+      StringBuilder byNet = new StringBuilder();
+      for (var e : router.needRetryByNet.entrySet()) {
+        app.freerouting.rules.Net net = router.board.rules.nets.get(e.getKey());
+        int[] c = e.getValue();
+        byNet.append(byNet.length() > 0 ? "; " : "")
+            .append(net != null ? net.name : "#" + e.getKey())
+            .append(' ')
+            .append(c[0])
+            .append('/')
+            .append(c[1])
+            .append(" (neck routed ")
+            .append(c[2])
+            .append(", out of time ")
+            .append(c[3])
+            .append(')');
+      }
+      job.logInfo("Need-width retry by net (routed/failed): " + byNet);
     }
 
     // Print all profiling results at the end of session

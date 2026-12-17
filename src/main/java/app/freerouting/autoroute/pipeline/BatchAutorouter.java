@@ -160,15 +160,29 @@ public final class BatchAutorouter extends NamedAlgorithm {
   public int startNeckedRouted;
   public int startNeckedFailed;
 
-  /** Connections a retry at their class's current need (retry_widths_um) routed, and failed. */
+  /** Connections a retry at their net's current need (retry_net_widths_um) routed, and failed. */
   public int needRetryRouted;
 
   public int needRetryFailed;
 
-  /** Start-necked connections of a class in retry_widths_um routed at its need, and failed there. */
+  /** Start-necked connections of a class in retry_net_widths_um routed at its need, and failed there. */
   public int startNeedRouted;
 
   public int startNeedFailed;
+
+  /**
+   * Per net, for diagnosis: need-width retries [routed, failed, failed where the neck then routed, failed with the
+   * connection's search time already spent].
+   */
+  public final java.util.Map<Integer, int[]> needRetryByNet = new java.util.TreeMap<>();
+
+  void countNeedRetry(int netNo, int kind) {
+    int[] c = needRetryByNet.computeIfAbsent(netNo, k -> new int[4]);
+    c[kind]++;
+    if (kind == 3) {
+      c[1]++;
+    }
+  }
 
   private BallEscapeOrder ballEscapeOrder;
   private boolean ballEscapeOrderFound;
