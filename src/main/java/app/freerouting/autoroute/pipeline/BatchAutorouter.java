@@ -174,11 +174,6 @@ public final class BatchAutorouter extends NamedAlgorithm {
   /** Test only: the necked start of a connection finds no route (its fall-through is tested). */
   boolean neckedStartBlockedForTest;
 
-  /** Start-necked connections of a class in current_net_widths_um routed at its need, and failed there. */
-  public int startNeedRouted;
-
-  public int startNeedFailed;
-
   /**
    * Per net, for diagnosis: need-width retries [routed, failed, failed where the neck then routed, failed with the
    * connection's search time already spent].

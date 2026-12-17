@@ -302,51 +302,16 @@ final class AutorouteConnectionRouter {
       // necked retry
       // and, when it routes, displace the neighbours the neck fits beside.
       // HaslamPCB: a net with a planned current (current_net_widths_um) never starts necked: a
-      // necked start lays its current on the neck for the whole connection. When it routed narrower
-      // than its class before, it starts at its need (where that lies above the neck), else at its
-      // class width; a failed connection necks only after both.
+      // necked start lays its current on the neck for the whole connection. It starts at its class
+      // width, as any other connection; its need is the thermal floor, tried only after the class
+      // width fails, and the neck after both.
       boolean carriesCurrent =
           AutorouteControl.carriesCurrent(router.board, router.settings, routeNetNo);
-      boolean needTried = false;
       if (router.startNecked
           && !escaping
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
-        int needHalfWidth =
-            AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
-        if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
-          AutorouteAttemptResult atNeed =
-              retryConnectionAt(
-                  needHalfWidth,
-                  /* markNecked= */ false,
-                  routeNetNo,
-                  autorouteControl,
-                  currentViaCosts,
-                  routeStartSet,
-                  routeDestSet,
-                  rippedItemList,
-                  ripupCosts,
-                  ripupPassNo,
-                  timeLimit,
-                  /* planned= */ false,
-                  /* quiet= */ true);
-          if (atNeed != null) {
-            AutorouteAttemptResult rejection =
-                applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
-            if (rejection != null) {
-              return rejection;
-            }
-            router.startNeedRouted++;
-            return atNeed;
-          }
-          router.startNeedFailed++;
-          needTried = true;
-          if (attempt.rollsBack) {
-            attempt.rollbackForRetry();
-            beforeStart = router.board.communication.idGenerator.maxGeneratedId();
-          }
-        }
         if (carriesCurrent) {
           router.startCurrentAtClass++;
         } else {
@@ -455,9 +420,7 @@ final class AutorouteConnectionRouter {
         int needHalfWidth =
             AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
         boolean needFailed = false;
-        // (not again when this connection's start at its need just failed)
-        if (!needTried
-            && needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
+        if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
           AutorouteAttemptResult needResult =
               retryConnectionAt(
                   needHalfWidth,

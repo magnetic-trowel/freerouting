@@ -782,15 +782,6 @@ final class AutorouteBatchLoop {
               + " did not and went on to the class-width search.");
     }
 
-    if (router.startNeedRouted + router.startNeedFailed > 0) {
-      job.logInfo(
-          "Start at need: "
-              + router.startNeedRouted
-              + " connection(s) of nets that needed a narrower width before routed at their net's current need, "
-              + router.startNeedFailed
-              + " did not route there.");
-    }
-
     if (router.startCurrentAtClass > 0) {
       job.logInfo(
           "Start at class width: "
