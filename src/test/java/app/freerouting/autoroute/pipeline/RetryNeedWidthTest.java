@@ -28,8 +28,9 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * HaslamPCB: autorouter.retry_net_widths_um. A connection whose class width does not fit through a
- * gap is retried at its net's listed width (the current's need) before the neck width.
+ * HaslamPCB: autorouter.current_net_widths_um. A connection whose class width does not fit through a
+ * gap is retried at its net's listed width (the current's need) before the neck width; a listed net
+ * never starts necked and necks down at pins.
  */
 class RetryNeedWidthTest {
 
@@ -64,7 +65,7 @@ class RetryNeedWidthTest {
     settings.applyBoardSpecificOptimizations(board);
     final int x = board.rules.nets.get("X").iterator().next().netNumber;
     if (retryWidths != null) {
-      settings.autorouter.retryNetWidthsUm = retryWidths.replace("NET", "X");
+      settings.autorouter.currentNetWidthsUm = retryWidths.replace("NET", "X");
     }
     BatchAutorouter router =
         new BatchAutorouter(
@@ -145,14 +146,40 @@ class RetryNeedWidthTest {
   }
 
   @Test
-  void startNeckedNeedThatDoesNotFitStartsAtTheNeck() {
+  void aCurrentNetWhoseNeedDoesNotFitIsNotStartedNecked() {
+    // the need start fails; the class-width search follows (not the neck), then the necked retry
+    // without a second need retry
     Setup s = prepare("NET:350");
     s.router().setStartNecked(true);
     s.router().getNeckedRouteNets().add(s.x());
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
     assertEquals(1, s.router().startNeedFailed);
-    assertEquals(1, s.router().startNeckedRouted);
+    assertEquals(1, s.router().startCurrentAtClass);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
     assertMaxHalfWidth(s, 75);
+  }
+
+  @Test
+  void aCurrentNetWithANeedBelowTheNeckIsNotStartedNecked() {
+    Setup s = prepare("NET:100");
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().startNeedRouted + s.router().startNeedFailed);
+    assertEquals(1, s.router().startCurrentAtClass);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
+    assertMaxHalfWidth(s, 75);
+  }
+
+  @Test
+  void aCurrentNetNecksDownAtPins() {
+    Setup s = prepare("NET:100");
+    s.router().settings.automaticNeckdown = false;
+    assertTrue(new AutorouteControl(s.board(), s.x(), s.router().settings).withNeckdown);
+    Setup t = prepare("Y:100");
+    t.router().settings.automaticNeckdown = false;
+    assertFalse(new AutorouteControl(t.board(), t.x(), t.router().settings).withNeckdown);
   }
 
   @Test

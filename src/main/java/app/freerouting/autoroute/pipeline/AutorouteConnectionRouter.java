@@ -301,14 +301,18 @@ final class AutorouteConnectionRouter {
       // that result stands. The class-width search it skips would use up the space before the
       // necked retry
       // and, when it routes, displace the neighbours the neck fits beside.
+      // HaslamPCB: a net with a planned current (current_net_widths_um) never starts necked: a
+      // necked start lays its current on the neck for the whole connection. When it routed narrower
+      // than its class before, it starts at its need (where that lies above the neck), else at its
+      // class width; a failed connection necks only after both.
+      boolean carriesCurrent =
+          AutorouteControl.carriesCurrent(router.board, router.settings, routeNetNo);
+      boolean needTried = false;
       if (router.startNecked
           && !escaping
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
-        // HaslamPCB: a net listed in retry_net_widths_um starts at its current's need, not at the
-        // neck; the net may have been seeded here by an earlier need-width trace (narrower than its
-        // class) or by a necked retry. Only when the need does not route does it start at the neck.
         int needHalfWidth =
             AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
         if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
@@ -337,36 +341,41 @@ final class AutorouteConnectionRouter {
             return atNeed;
           }
           router.startNeedFailed++;
+          needTried = true;
           if (attempt.rollsBack) {
             attempt.rollbackForRetry();
             beforeStart = router.board.communication.idGenerator.maxGeneratedId();
           }
         }
-        AutorouteAttemptResult started =
-            retryConnectionNecked(
-                routeNetNo,
-                autorouteControl,
-                currentViaCosts,
-                routeStartSet,
-                routeDestSet,
-                rippedItemList,
-                ripupCosts,
-                ripupPassNo,
-                timeLimit,
-                /* planned= */ true,
-                /* quiet= */ true);
-        if (started != null) {
-          if (started.state != AutorouteAttemptState.ROUTED) {
-            router.startNeckedFailed++;
+        if (carriesCurrent) {
+          router.startCurrentAtClass++;
+        } else {
+          AutorouteAttemptResult started =
+              retryConnectionNecked(
+                  routeNetNo,
+                  autorouteControl,
+                  currentViaCosts,
+                  routeStartSet,
+                  routeDestSet,
+                  rippedItemList,
+                  ripupCosts,
+                  ripupPassNo,
+                  timeLimit,
+                  /* planned= */ true,
+                  /* quiet= */ true);
+          if (started != null) {
+            if (started.state != AutorouteAttemptState.ROUTED) {
+              router.startNeckedFailed++;
+              return started;
+            }
+            AutorouteAttemptResult rejection =
+                applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
+            if (rejection != null) {
+              return rejection;
+            }
+            router.startNeckedRouted++;
             return started;
           }
-          AutorouteAttemptResult rejection =
-              applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
-          if (rejection != null) {
-            return rejection;
-          }
-          router.startNeckedRouted++;
-          return started;
         }
       }
 
@@ -435,13 +444,15 @@ final class AutorouteConnectionRouter {
           attempt.rollbackForRetry();
           maxItemIdBeforeRoute = router.board.communication.idGenerator.maxGeneratedId();
         }
-        // HaslamPCB: a net whose current needs less than its class width (retry_net_widths_um) is
+        // HaslamPCB: a net whose current needs less than its class width (current_net_widths_um) is
         // first retried at that need, pins necked as at class width, before the whole connection
         // falls to the neck width.
         int needHalfWidth =
             AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
         boolean needFailed = false;
-        if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
+        // (not again when this connection's start at its need just failed)
+        if (!needTried
+            && needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
           AutorouteAttemptResult needResult =
               retryConnectionAt(
                   needHalfWidth,

@@ -124,19 +124,21 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Integer priorityViaCosts;
 
   /**
-   * HaslamPCB: per net (comma-separated {@code net:width_um}, the net name percent-encoded: %25 for
-   * '%', %2C for ',', %3A for ':'), the trace width its current needs where that is less than its
-   * class width. A connection of such a net that fails at class width is retried at this width along
-   * its whole length before the neck width, and a start-necked one starts there.
+   * HaslamPCB: the nets that carry a planned current, each with the trace width that current needs
+   * (comma-separated {@code net:width_um}, the net name percent-encoded: %25 for '%', %2C for ',',
+   * %3A for ':'). Such a net never starts necked (start_necked): a connection tries its need when it
+   * once routed narrower than its class, else its class width; one that fails at class width is
+   * retried at its need, where that lies between the neck and the class width, before the neck. Its
+   * connections neck down at pins as with automatic_neckdown. Other nets are unaffected.
    */
-  @SerializedName("retry_net_widths_um")
+  @SerializedName("current_net_widths_um")
   @Schema(
       description =
-          "HaslamPCB: comma-separated net:width_um pairs (net names percent-encoded: %25 %2C %3A); a"
-              + " connection of such a net that fails at class width is retried at that width (its"
-              + " current's need) before the neck width",
+          "HaslamPCB: comma-separated net:width_um pairs (net names percent-encoded: %25 %2C %3A):"
+              + " the nets with a planned current and the width it needs; they never start necked,"
+              + " neck down at pins, and retry a failed connection at that width before the neck",
       example = "GND:300,%2B3V3:290")
-  public String retryNetWidthsUm;
+  public String currentNetWidthsUm;
 
   /**
    * Erik Gavriluk (freerouting.net): whether nets that required necking on earlier connections

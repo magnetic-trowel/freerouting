@@ -788,7 +788,15 @@ final class AutorouteBatchLoop {
               + router.startNeedRouted
               + " connection(s) of nets that needed a narrower width before routed at their net's current need, "
               + router.startNeedFailed
-              + " started at the neck width.");
+              + " did not route there.");
+    }
+
+    if (router.startCurrentAtClass > 0) {
+      job.logInfo(
+          "Start at class width: "
+              + router.startCurrentAtClass
+              + " connection(s) of nets with a planned current that needed the neck before, 0 started"
+              + " necked.");
     }
 
     if (router.needRetryRouted + router.needRetryFailed > 0) {

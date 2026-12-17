@@ -160,12 +160,18 @@ public final class BatchAutorouter extends NamedAlgorithm {
   public int startNeckedRouted;
   public int startNeckedFailed;
 
-  /** Connections a retry at their net's current need (retry_net_widths_um) routed, and failed. */
+  /** Connections a retry at their net's current need (current_net_widths_um) routed, and failed. */
   public int needRetryRouted;
 
   public int needRetryFailed;
 
-  /** Start-necked connections of a class in retry_net_widths_um routed at its need, and failed there. */
+  /**
+   * Start-necked connections of a net with a planned current (current_net_widths_um) that went to
+   * the class-width search instead of the neck.
+   */
+  public int startCurrentAtClass;
+
+  /** Start-necked connections of a class in current_net_widths_um routed at its need, and failed there. */
   public int startNeedRouted;
 
   public int startNeedFailed;

@@ -30,7 +30,8 @@ public class AutorouteControl {
   public final ExpansionCostFactor[] traceCosts;
 
   public final double[] bendCosts;
-  public final boolean withNeckdown;
+  /** Neck-down at pins: automatic_neckdown, or the net carries a planned current. */
+  public boolean withNeckdown;
 
   /**
    * The narrowest trace half width any neckdown may use, including necks derived from pad widths:
@@ -308,6 +309,10 @@ public class AutorouteControl {
 
   private void initNet(int netNumber, RoutingBoard board, int viaCosts) {
     this.netNumber = netNumber;
+    if (!withNeckdown && carriesCurrent(board, settings, netNumber)) {
+      // HaslamPCB: a net with a planned current enters narrow pins at a neck, not whole at the neck
+      withNeckdown = true;
+    }
     Net currentNet = board.rules.nets.get(netNumber);
     NetClass currentNetClass;
     if (currentNet != null) {
@@ -525,25 +530,38 @@ public class AutorouteControl {
   }
 
   /**
-   * HaslamPCB: the trace half width, in board units, at which a connection of net {@code netNo}
-   * that failed at its class width is retried before the neck width: the net's entry in {@code
-   * autorouter.retry_net_widths_um} (the width its current needs), at least the minimum allowed
-   * trace half width; 0 when the net has no entry.
+   * HaslamPCB: whether net {@code netNo} carries a planned current (an entry in {@code
+   * autorouter.current_net_widths_um}): it never starts necked and necks down at pins.
    */
-  public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
+  public static boolean carriesCurrent(RoutingBoard board, RouterSettings settings, int netNo) {
+    return needWidthUm(board, settings, netNo) > 0;
+  }
+
+  private static double needWidthUm(RoutingBoard board, RouterSettings settings, int netNo) {
     if (board == null
         || settings == null
         || settings.autorouter == null
-        || settings.autorouter.retryNetWidthsUm == null
-        || settings.autorouter.retryNetWidthsUm.isBlank()) {
+        || settings.autorouter.currentNetWidthsUm == null
+        || settings.autorouter.currentNetWidthsUm.isBlank()) {
       return 0;
     }
     Net net = board.rules.nets.get(netNo);
     if (net == null) {
       return 0;
     }
-    Double um = retryWidths(settings.autorouter.retryNetWidthsUm).get(net.name);
-    if (um == null || um <= 0) {
+    Double um = retryWidths(settings.autorouter.currentNetWidthsUm).get(net.name);
+    return um != null ? um : 0;
+  }
+
+  /**
+   * HaslamPCB: the trace half width, in board units, that the current of net {@code netNo} needs
+   * (its entry in {@code autorouter.current_net_widths_um}), at least the minimum allowed trace half
+   * width; 0 when the net has no entry. A connection that fails at its class width is retried there
+   * before the neck width when it lies between the two.
+   */
+  public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
+    double um = needWidthUm(board, settings, netNo);
+    if (um <= 0) {
       return 0;
     }
     int width = (int) Math.round(board.communication.physicalToBoard(um, Unit.UM));
