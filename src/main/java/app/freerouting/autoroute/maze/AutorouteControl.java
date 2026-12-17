@@ -53,6 +53,32 @@ public class AutorouteControl {
   public final int[] compensatedTraceHalfWidth;
 
   /**
+   * HaslamPCB neck corridor: when set, the maze search expands only through doors and rooms wide
+   * enough for these (compensated) half widths, except within {@link #corridorFreeRadius} of
+   * {@link #corridorFreeCenters}, while the path is laid out at {@link #traceHalfWidth}. A necked
+   * retry then follows a route the class width fits beyond the pins (null: off).
+   */
+  public int[] corridorHalfWidth;
+
+  public app.freerouting.geometry.planar.FloatPoint[] corridorFreeCenters;
+  public double corridorFreeRadius;
+
+  /** Whether the corridor width applies at point p (outside every corridor-free circle). */
+  public boolean corridorAppliesAt(app.freerouting.geometry.planar.FloatPoint p) {
+    if (corridorHalfWidth == null) {
+      return false;
+    }
+    if (corridorFreeCenters != null) {
+      for (app.freerouting.geometry.planar.FloatPoint c : corridorFreeCenters) {
+        if (c.distance(p) < corridorFreeRadius) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
    * The clearance offset for traces in free-space expansion rooms on each layer. This accounts for
    * compensated trace half-width, search tolerance, and the insertion clearance safety margin so
    * that planned corners stay outside insertion's forbidden envelope.

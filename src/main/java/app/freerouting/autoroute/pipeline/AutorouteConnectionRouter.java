@@ -548,19 +548,43 @@ final class AutorouteConnectionRouter {
       neckControl.updateTraceClearanceOffset(i, router.board);
     }
 
-    AutorouteEngine neckEngine =
-        router.board.initAutoroute(
-            routeNetNo,
-            neckControl.traceClearanceClassIndex,
-            router.thread,
-            timeLimit,
-            router.isRetainAutorouteDatabase());
-    long neckMazeSearchStart = BatchAutorouter.isBenchmarkProfileEnabled() ? System.nanoTime() : 0;
-    AutorouteAttemptResult neckResult =
-        neckEngine.autorouteConnection(
-            routeStartSet, routeDestSet, neckControl, rippedItemList, ripupCosts);
-    if (BatchAutorouter.isBenchmarkProfileEnabled()) {
-      router.addProfileMazeSearchNanos(System.nanoTime() - neckMazeSearchStart);
+    int maxIdBeforeNeck = router.board.communication.idGenerator.maxGeneratedId();
+    AutorouteAttemptResult neckResult = null;
+    if (router.neckCorridorUm > 0) {
+      // HaslamPCB neck corridor: first a necked route that leaves room for the class width
+      // beyond neck_corridor_um of the connection's pins
+      neckControl.corridorHalfWidth = originalControl.compensatedTraceHalfWidth.clone();
+      neckControl.corridorFreeCenters = pinCenters(routeStartSet, routeDestSet);
+      neckControl.corridorFreeRadius =
+          router.board.communication.physicalToBoard(
+              router.neckCorridorUm, app.freerouting.board.model.structure.Unit.UM);
+      neckResult =
+          neckMaze(
+              routeNetNo,
+              neckControl,
+              routeStartSet,
+              routeDestSet,
+              rippedItemList,
+              ripupCosts,
+              timeLimit);
+      neckControl.corridorHalfWidth = null;
+      if (neckResult.state == AutorouteAttemptState.ROUTED) {
+        router.neckCorridorRouted++;
+      } else {
+        router.neckCorridorFailed++;
+        neckResult = null;
+      }
+    }
+    if (neckResult == null) {
+      neckResult =
+          neckMaze(
+              routeNetNo,
+              neckControl,
+              routeStartSet,
+              routeDestSet,
+              rippedItemList,
+              ripupCosts,
+              timeLimit);
     }
     if (neckResult.state != AutorouteAttemptState.ROUTED) {
       return planned ? neckResult : null;
@@ -580,6 +604,20 @@ final class AutorouteConnectionRouter {
     if (BatchAutorouter.isBenchmarkProfileEnabled()) {
       router.addProfileOptChangedAreaNanos(System.nanoTime() - neckPullTightStart);
     }
+    if (router.neckRewidenSteps > 0 && !router.neckRewidenEnd) {
+      // HaslamPCB: keep the neck only where the class width does not clear
+      int[] classHalfWidth = new int[originalControl.layerCount];
+      for (int i = 0; i < classHalfWidth.length; i++) {
+        classHalfWidth[i] = originalControl.traceHalfWidth[i];
+      }
+      int changed =
+          new NeckRewidener(router.board, router.neckRewidenSteps, true)
+              .rewiden(routeNetNo, maxIdBeforeNeck, classHalfWidth);
+      router.neckRewidenSeen++;
+      if (changed > 0) {
+        router.neckRewidenChanged++;
+      }
+    }
     if (!quiet) {
       Net routeNet = router.board.rules.nets.get(routeNetNo);
       FRLogger.info(
@@ -592,6 +630,46 @@ final class AutorouteConnectionRouter {
               + " um trace width.");
     }
     return neckResult;
+  }
+
+  private AutorouteAttemptResult neckMaze(
+      int routeNetNo,
+      AutorouteControl neckControl,
+      Set<Item> routeStartSet,
+      Set<Item> routeDestSet,
+      SortedSet<Item> rippedItemList,
+      Map<Item, Integer> ripupCosts,
+      TimeLimit timeLimit) {
+    AutorouteEngine neckEngine =
+        router.board.initAutoroute(
+            routeNetNo,
+            neckControl.traceClearanceClassIndex,
+            router.thread,
+            timeLimit,
+            router.isRetainAutorouteDatabase());
+    long neckMazeSearchStart = BatchAutorouter.isBenchmarkProfileEnabled() ? System.nanoTime() : 0;
+    AutorouteAttemptResult neckResult =
+        neckEngine.autorouteConnection(
+            routeStartSet, routeDestSet, neckControl, rippedItemList, ripupCosts);
+    if (BatchAutorouter.isBenchmarkProfileEnabled()) {
+      router.addProfileMazeSearchNanos(System.nanoTime() - neckMazeSearchStart);
+    }
+    return neckResult;
+  }
+
+  /** Centres of the pins among the connection's start and destination items. */
+  private static app.freerouting.geometry.planar.FloatPoint[] pinCenters(
+      Set<Item> startSet, Set<Item> destSet) {
+    java.util.List<app.freerouting.geometry.planar.FloatPoint> centers =
+        new java.util.ArrayList<>();
+    for (Set<Item> set : java.util.List.of(startSet, destSet)) {
+      for (Item item : set) {
+        if (item instanceof app.freerouting.board.model.items.Pin pin) {
+          centers.add(pin.getCenter().toFloat());
+        }
+      }
+    }
+    return centers.toArray(new app.freerouting.geometry.planar.FloatPoint[0]);
   }
 
   /**

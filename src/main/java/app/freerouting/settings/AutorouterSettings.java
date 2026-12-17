@@ -146,6 +146,40 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Boolean startNecked;
 
   /**
+   * HaslamPCB: after a connection routed at the neck width, re-widen its traces where they clear
+   * (NeckRewidener): 0 off, 1 class width only, n &gt; 1 also n - 1 widths between neck and class.
+   */
+  @SerializedName("neck_rewiden")
+  @Schema(description = "Re-widen necked connections where they clear: 0 off, n width steps")
+  public Integer neckRewiden;
+
+  /**
+   * HaslamPCB: a necked retry first searches a route with room for the class width everywhere
+   * farther than this many micrometres from the connection's pins (the trace is still laid at the
+   * neck width; neck_rewiden widens it), then, if that fails, the plain necked route. 0 or null:
+   * off.
+   */
+  /**
+   * HaslamPCB: with neck_rewiden, re-widen once when routing ends (after the fallbacks) instead of
+   * after each necked connection, keeping the neck within neck_rewiden_keepout_um of the airline of
+   * every connection still open, so the widened copper takes no room a later connection needs.
+   */
+  @SerializedName("neck_rewiden_end")
+  @Schema(description = "Re-widen necked traces once when routing ends instead of per connection")
+  public Boolean neckRewidenEnd;
+
+  /** HaslamPCB: with neck_rewiden_end, the keep-narrow radius around open connections (um). */
+  @SerializedName("neck_rewiden_keepout_um")
+  @Schema(description = "Keep-narrow radius around open connections for neck_rewiden_end (um)")
+  public Double neckRewidenKeepoutUm;
+
+  @SerializedName("neck_corridor_um")
+  @Schema(
+      description =
+          "Necked retry: first search a class-width corridor beyond this radius of the pins (um)")
+  public Double neckCorridorUm;
+
+  /**
    * Erik Gavriluk (freerouting.net): comma-separated routing fallback strategies, tried in order
    * when the pass loop gives up with unrouted connections or new clearance violations.
    */

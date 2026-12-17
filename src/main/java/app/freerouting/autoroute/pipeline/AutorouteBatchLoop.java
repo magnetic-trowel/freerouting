@@ -790,6 +790,22 @@ final class AutorouteBatchLoop {
               + router.needRetryFailed
               + " fell to the neck width.");
     }
+    if (router.neckRewidenSeen > 0) {
+      job.logInfo(
+          "Neck rewiden: "
+              + router.neckRewidenChanged
+              + " of "
+              + router.neckRewidenSeen
+              + " necked connection(s) re-widened in part.");
+    }
+    if (router.neckCorridorRouted + router.neckCorridorFailed > 0) {
+      job.logInfo(
+          "Neck corridor: "
+              + router.neckCorridorRouted
+              + " necked connection(s) routed in a class-width corridor, "
+              + router.neckCorridorFailed
+              + " fell back to the plain neck.");
+    }
 
     // Print all profiling results at the end of session
     PerformanceProfiler.printResults();

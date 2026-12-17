@@ -227,6 +227,15 @@ public final class RoutingPipeline {
     // The kept router's stages, not those of the last fallback attempt.
     this.job.resultPhaseMetrics.fanout = this.autorouter.phaseMetrics.fanout;
     this.job.resultPhaseMetrics.autorouter = this.autorouter.phaseMetrics.autorouter;
+    if (this.autorouter != null
+        && this.autorouter.neckRewidenSteps > 0
+        && this.autorouter.neckRewidenEnd
+        && this.job.board != null
+        && !this.job.thread.isStopRequested()) {
+      // HaslamPCB: re-widen the necked traces of the kept board, away from open connections
+      String summary = NeckRewidener.sweep(this.job.board, this.autorouter);
+      this.job.logInfo(summary);
+    }
     this.job.board.finishAutoroute();
     for (StageListener listener : this.stageListeners) {
       listener.afterRouting(this.autorouter);

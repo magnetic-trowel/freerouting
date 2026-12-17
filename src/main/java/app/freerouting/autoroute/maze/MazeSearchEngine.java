@@ -468,6 +468,12 @@ public class MazeSearchEngine {
     }
 
     double halfWidth = ctrl.compensatedTraceHalfWidth[layerIndex];
+    if (ctrl.corridorHalfWidth != null
+        && !(listElement.door instanceof TargetItemExpansionDoor)
+        && ctrl.corridorAppliesAt(listElement.shapeEntry.a.middlePoint(listElement.shapeEntry.b))) {
+      // HaslamPCB neck corridor: away from the pins the route must leave room for the class width
+      halfWidth = Math.max(halfWidth, ctrl.corridorHalfWidth[layerIndex]);
+    }
     boolean currentDoorIsSmall = false;
     if (listElement.door instanceof ExpansionDoor currentDoor) {
       double halfWidthAdd = halfWidth + AutorouteEngine.TRACE_WIDTH_TOLERANCE;

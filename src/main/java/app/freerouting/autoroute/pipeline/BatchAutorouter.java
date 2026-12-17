@@ -179,6 +179,26 @@ public final class BatchAutorouter extends NamedAlgorithm {
     return this.ballEscapeOrder;
   }
 
+  /** HaslamPCB: width steps of NeckRewidener after a necked connection (0: off). */
+  int neckRewidenSteps;
+
+  /** HaslamPCB: re-widen once at the end of routing (RoutingPipeline), not per connection. */
+  boolean neckRewidenEnd;
+
+  /** HaslamPCB: keep-narrow radius around open connections for the end re-widen (um). */
+  double neckRewidenKeepoutUm;
+
+  /** HaslamPCB: necked connections NeckRewidener changed / looked at. */
+  public int neckRewidenChanged;
+
+  public int neckRewidenSeen;
+
+  /** HaslamPCB: corridor-free radius around pins for the necked retry's corridor (um, 0: off). */
+  double neckCorridorUm;
+
+  public int neckCorridorRouted;
+  public int neckCorridorFailed;
+
   /** Why the last pass loop stopped. Null until the loop records a reason. */
   public StopReason lastStopReason;
 
@@ -336,6 +356,20 @@ public final class BatchAutorouter extends NamedAlgorithm {
         settings.autorouter == null
             || settings.autorouter.startNecked == null
             || settings.autorouter.startNecked;
+    this.neckRewidenSteps =
+        settings.autorouter != null && settings.autorouter.neckRewiden != null
+            ? Math.max(0, settings.autorouter.neckRewiden)
+            : 0;
+    this.neckRewidenEnd =
+        settings.autorouter != null && Boolean.TRUE.equals(settings.autorouter.neckRewidenEnd);
+    this.neckRewidenKeepoutUm =
+        settings.autorouter != null && settings.autorouter.neckRewidenKeepoutUm != null
+            ? Math.max(0, settings.autorouter.neckRewidenKeepoutUm)
+            : 2000;
+    this.neckCorridorUm =
+        settings.autorouter != null && settings.autorouter.neckCorridorUm != null
+            ? Math.max(0, settings.autorouter.neckCorridorUm)
+            : 0;
     if (this.startNecked && board != null) {
       for (Trace trace : board.getTraces()) {
         if (trace.netCount() == 1
