@@ -14,6 +14,7 @@ import app.freerouting.geometry.planar.IntBox;
 import app.freerouting.logger.FRLogger;
 import app.freerouting.rules.Net;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,6 +75,50 @@ final class AutorouteConnectionRouter {
       return Set.of();
     }
     return router.board.planeEscapeObstacles(pin, netNo, connectedSet, destinations);
+  }
+
+  /**
+   * True when the start group holds a fractured fill of net {@code netNo} (one pour split into
+   * islands) and the target holds an item on another island of it: a join of two islands of one
+   * pour, which the fill-at-both-ends test does not see (the fill is a single item, connected).
+   */
+  static boolean joinsIslandsOfOneFill(Set<Item> connectedSet, Set<Item> targets, int netNo) {
+    for (Item it : connectedSet) {
+      if (!(it instanceof ConductionArea ca) || !ca.containsNet(netNo) || !ca.isFractured()) {
+        continue;
+      }
+      Map<Integer, List<Item>> islands = ca.getFractureResult().islandItems;
+      Set<Integer> reached = new HashSet<>();
+      for (Map.Entry<Integer, List<Item>> e : islands.entrySet()) {
+        for (Item member : e.getValue()) {
+          if (connectedSet.contains(member)) {
+            reached.add(e.getKey());
+            break;
+          }
+        }
+      }
+      for (Map.Entry<Integer, List<Item>> e : islands.entrySet()) {
+        if (reached.contains(e.getKey())) {
+          continue;
+        }
+        for (Item member : e.getValue()) {
+          if (targets.contains(member)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /** True when {@code items} hold a conduction area (pour fill) of net {@code netNo}. */
+  static boolean hasOwnFill(Set<Item> items, int netNo) {
+    for (Item it : items) {
+      if (it instanceof ConductionArea && it.containsNet(netNo)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static double boxGap(IntBox a, IntBox b) {
@@ -296,6 +341,18 @@ final class AutorouteConnectionRouter {
       // follows and may neck.
       boolean escaping = !planeEscapeObstacles.isEmpty();
 
+      // HaslamPCB: a pour join (a fill of the net's own pour at both ends, island to island) shares
+      // the net's current with the pour instead of carrying a pad's current: it gets the
+      // class-width search only, never a necked start, need or necked retry; a join the class
+      // width does not make is left to the pour stitch and cut-off repair, which join fills with
+      // vias. A pad joining its pour by a track carries that pad's current and keeps the ladder.
+      boolean pourJoin =
+          (hasOwnFill(connectedSet, routeNetNo) && hasOwnFill(unconnectedSet, routeNetNo))
+              || joinsIslandsOfOneFill(connectedSet, unconnectedSet, routeNetNo);
+      if (pourJoin) {
+        router.pourJoins++;
+      }
+
       // start_necked: a net that needed the neck before routes at the neck width, ripping like any
       // search, and
       // that result stands. The class-width search it skips would use up the space before the
@@ -309,6 +366,7 @@ final class AutorouteConnectionRouter {
           AutorouteControl.carriesCurrent(router.board, router.settings, routeNetNo);
       if (router.startNecked
           && !escaping
+          && !pourJoin
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
@@ -408,6 +466,7 @@ final class AutorouteConnectionRouter {
       if ((autorouteResult.state == AutorouteAttemptState.FAILED
               || autorouteResult.state == AutorouteAttemptState.INSERT_ERROR)
           && !escaping
+          && !pourJoin
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0) {
         if (attempt.rollsBack) {
           // The necked retry starts from the board before the failed attempt.

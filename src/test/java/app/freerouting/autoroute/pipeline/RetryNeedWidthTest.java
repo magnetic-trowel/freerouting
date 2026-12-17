@@ -9,11 +9,14 @@ import app.freerouting.autoroute.AutorouteAttemptResult;
 import app.freerouting.autoroute.AutorouteAttemptState;
 import app.freerouting.autoroute.maze.AutorouteControl;
 import app.freerouting.board.facade.RoutingBoard;
+import app.freerouting.board.model.items.ConductionArea;
 import app.freerouting.board.model.items.Item;
 import app.freerouting.board.model.items.Pin;
 import app.freerouting.board.model.items.Trace;
+import app.freerouting.board.model.structure.FixedState;
 import app.freerouting.core.StoppableThread;
 import app.freerouting.drc.DesignRulesChecker;
+import app.freerouting.geometry.planar.IntBox;
 import app.freerouting.io.BoardReadResult;
 import app.freerouting.io.specctra.DsnReader;
 import app.freerouting.settings.RouterSettings;
@@ -52,6 +55,9 @@ class RetryNeedWidthTest {
 
   // the same with a 1300 um gap: the class width passes
   private static final String WIDE_DSN = DSN.replace("4650", "4350").replace("5350", "5650");
+
+  // the keepouts meet: no gap at all, so a fill across them falls into two islands
+  private static final String CUT_DSN = DSN.replace("4650", "5000").replace("5350", "5000");
 
   private record Setup(RoutingBoard board, BatchAutorouter router, Pin a, int x) {}
 
@@ -216,6 +222,69 @@ class RetryNeedWidthTest {
     assertEquals(0, s.router().startNeckedRouted);
     assertMaxHalfWidth(s, 200);
     assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  /** A fill of net X over a pad box (x0..x1): pad A at 3000, pad B at 17000. */
+  private static ConductionArea fill(Setup s, int x0, int x1) {
+    return s.board()
+        .insertConductionArea(
+            new IntBox(x0, 3000, x1, 7000), 0, new int[] {s.x()}, 1, true, FixedState.SYSTEM_FIXED);
+  }
+
+  @Test
+  void anIslandToIslandJoinIsNeitherRetriedAtItsNeedNorNecked() {
+    // a fill of the net at both ends: the pour shares the current, and a join the class width
+    // does not make is left to the pour stitch instead of a narrow track
+    Setup s = prepare("NET:250");
+    fill(s, 1000, 5000);
+    fill(s, 15000, 19000);
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertTrue(route(s).state != AutorouteAttemptState.ROUTED);
+    assertTrue(s.router().pourJoins > 0);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
+    assertTrue(s.board().getTraces().stream().noneMatch(t -> t.containsNet(s.x())));
+  }
+
+  @Test
+  void anIslandToIslandJoinRoutesAtItsClassWidthWhereThatFits() {
+    Setup s = prepare("NET:250", WIDE_DSN);
+    fill(s, 1000, 5000);
+    fill(s, 15000, 19000);
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertTrue(s.router().pourJoins > 0);
+    assertMaxHalfWidth(s, 200);
+    assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  @Test
+  void twoIslandsOfOneFracturedFillAreAPourJoin() {
+    // one fill of the net across the cut, with pad A on one island and pad B on the other: the
+    // fill is a single (connected) item, and the join of its islands is a pour join all the same
+    Setup s = prepare("NET:250", CUT_DSN);
+    ConductionArea pour = fill(s, 1000, 19000);
+    assertTrue(pour.isFractured());
+    assertTrue(
+        AutorouteConnectionRouter.joinsIslandsOfOneFill(
+            s.a().getConnectedSet(s.x()), s.a().getUnconnectedSet(s.x()), s.x()));
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    route(s);
+    assertTrue(s.router().pourJoins > 0);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
+  }
+
+  @Test
+  void aPadJoiningItsPourKeepsTheNeedRetry() {
+    // pad A to the fill around pad B: the track carries A's current, so it is retried at its need
+    Setup s = prepare("NET:250");
+    fill(s, 15000, 19000);
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().pourJoins);
+    assertEquals(1, s.router().needRetryRouted);
+    assertMaxHalfWidth(s, 125);
   }
 
   @Test
