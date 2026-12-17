@@ -165,6 +165,11 @@ public final class BatchAutorouter extends NamedAlgorithm {
 
   public int needRetryFailed;
 
+  /** Start-necked connections of a class in retry_widths_um routed at its need, and failed there. */
+  public int startNeedRouted;
+
+  public int startNeedFailed;
+
   private BallEscapeOrder ballEscapeOrder;
   private boolean ballEscapeOrderFound;
 
