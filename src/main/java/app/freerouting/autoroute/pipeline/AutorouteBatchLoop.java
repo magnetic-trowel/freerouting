@@ -801,7 +801,8 @@ final class AutorouteBatchLoop {
       for (var e : router.needRetryByNet.entrySet()) {
         app.freerouting.rules.Net net = router.board.rules.nets.get(e.getKey());
         int[] c = e.getValue();
-        byNet.append(byNet.length() > 0 ? "; " : "")
+        byNet
+            .append(byNet.length() > 0 ? "; " : "")
             .append(net != null ? net.name : "#" + e.getKey())
             .append(' ')
             .append(c[0])

@@ -175,8 +175,8 @@ public final class BatchAutorouter extends NamedAlgorithm {
   boolean neckedStartBlockedForTest;
 
   /**
-   * Per net, for diagnosis: need-width retries [routed, failed, failed where the neck then routed, failed with the
-   * connection's search time already spent].
+   * Per net, for diagnosis: need-width retries [routed, failed, failed where the neck then routed,
+   * failed with the connection's search time already spent].
    */
   public final java.util.Map<Integer, int[]> needRetryByNet = new java.util.TreeMap<>();
 
@@ -278,8 +278,8 @@ public final class BatchAutorouter extends NamedAlgorithm {
 
   /**
    * The job's work budget (autorouter.max_work) inside a pass: the pass loop sets it before each
-   * pass to tell whether the budget is spent counting the pass's work so far, and the pass checks it
-   * before each item. Null: no budget, and a pass runs to its end.
+   * pass to tell whether the budget is spent counting the pass's work so far, and the pass checks
+   * it before each item. Null: no budget, and a pass runs to its end.
    */
   java.util.function.BooleanSupplier workBudgetSpent;
 
