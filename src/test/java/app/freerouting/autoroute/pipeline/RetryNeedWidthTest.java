@@ -28,8 +28,8 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 /**
- * HaslamPCB: autorouter.retry_widths_um. A connection whose class width does not fit through a
- * gap is retried at its class's listed width (the current's need) before the neck width.
+ * HaslamPCB: autorouter.retry_net_widths_um. A connection whose class width does not fit through a
+ * gap is retried at its net's listed width (the current's need) before the neck width.
  */
 class RetryNeedWidthTest {
 
@@ -64,8 +64,7 @@ class RetryNeedWidthTest {
     settings.applyBoardSpecificOptimizations(board);
     final int x = board.rules.nets.get("X").iterator().next().netNumber;
     if (retryWidths != null) {
-      String cls = board.rules.nets.get(x).getNetClass().getName();
-      settings.autorouter.retryWidthsUm = retryWidths.replace("CLASS", cls);
+      settings.autorouter.retryNetWidthsUm = retryWidths.replace("NET", "X");
     }
     BatchAutorouter router =
         new BatchAutorouter(
@@ -103,7 +102,7 @@ class RetryNeedWidthTest {
 
   @Test
   void listedClassRetriesAtItsNeedFirst() {
-    Setup s = prepare("other:900,CLASS:250");
+    Setup s = prepare("other:900,NET:250");
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
     assertEquals(1, s.router().needRetryRouted);
     assertMaxHalfWidth(s, 125);
@@ -114,7 +113,7 @@ class RetryNeedWidthTest {
 
   @Test
   void needThatDoesNotFitFallsToTheNeck() {
-    Setup s = prepare("CLASS:350");
+    Setup s = prepare("NET:350");
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
     assertEquals(1, s.router().needRetryFailed);
     assertMaxHalfWidth(s, 75);
@@ -124,7 +123,7 @@ class RetryNeedWidthTest {
   void startNeckedNetStartsAtItsNeed() {
     // a net that routed narrower than its class before (a need-width or necked trace) starts
     // without the class-width search: at its class's need when listed
-    Setup s = prepare("CLASS:250");
+    Setup s = prepare("NET:250");
     s.router().setStartNecked(true);
     s.router().getNeckedRouteNets().add(s.x());
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
@@ -147,7 +146,7 @@ class RetryNeedWidthTest {
 
   @Test
   void startNeckedNeedThatDoesNotFitStartsAtTheNeck() {
-    Setup s = prepare("CLASS:350");
+    Setup s = prepare("NET:350");
     s.router().setStartNecked(true);
     s.router().getNeckedRouteNets().add(s.x());
     assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
@@ -158,10 +157,21 @@ class RetryNeedWidthTest {
 
   @Test
   void parsesTheList() {
-    assertEquals(250.0, AutorouteControl.retryWidthUm("a:1,haslam_PWR:250", "haslam_PWR"));
-    assertEquals(0.0, AutorouteControl.retryWidthUm("a:1", "haslam_PWR"));
-    assertEquals(0.0, AutorouteControl.retryWidthUm("haslam_PWR:x", "haslam_PWR"));
-    assertEquals(0.0, AutorouteControl.retryWidthUm("haslam_PWR:-5", "haslam_PWR"));
+    assertEquals(250.0, AutorouteControl.retryWidthUm("a:1,GND:250", "GND"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("a:1", "GND"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("GND:x", "GND"));
+    assertEquals(0.0, AutorouteControl.retryWidthUm("GND:-5", "GND"));
+    // net names percent-encoded: ',' ':' '%'
+    assertEquals(300.0, AutorouteControl.retryWidthUm("V%2C1%3AA%25:300", "V,1:A%"));
+  }
+
+  @Test
+  void theWidthIsPerNetNotPerClass() {
+    // another net of the same class has an entry, this one not: it necks as without the setting
+    Setup s = prepare("Y:250");
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertMaxHalfWidth(s, 75);
   }
 
   private static void assertMaxHalfWidth(Setup s, int halfWidth) {
