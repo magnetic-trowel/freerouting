@@ -121,6 +121,42 @@ class RetryNeedWidthTest {
   }
 
   @Test
+  void startNeckedNetStartsAtItsNeed() {
+    // a net that routed narrower than its class before (a need-width or necked trace) starts
+    // without the class-width search: at its class's need when listed
+    Setup s = prepare("CLASS:250");
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(1, s.router().startNeedRouted);
+    assertEquals(0, s.router().startNeckedRouted);
+    assertMaxHalfWidth(s, 125);
+    assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  @Test
+  void startNeckedNetWithoutAListedNeedStartsAtTheNeck() {
+    Setup s = prepare(null);
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().startNeedRouted + s.router().startNeedFailed);
+    assertEquals(1, s.router().startNeckedRouted);
+    assertMaxHalfWidth(s, 75);
+  }
+
+  @Test
+  void startNeckedNeedThatDoesNotFitStartsAtTheNeck() {
+    Setup s = prepare("CLASS:350");
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(1, s.router().startNeedFailed);
+    assertEquals(1, s.router().startNeckedRouted);
+    assertMaxHalfWidth(s, 75);
+  }
+
+  @Test
   void parsesTheList() {
     assertEquals(250.0, AutorouteControl.retryWidthUm("a:1,haslam_PWR:250", "haslam_PWR"));
     assertEquals(0.0, AutorouteControl.retryWidthUm("a:1", "haslam_PWR"));

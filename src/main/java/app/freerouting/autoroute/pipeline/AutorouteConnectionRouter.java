@@ -306,6 +306,42 @@ final class AutorouteConnectionRouter {
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
+        // HaslamPCB: a class listed in retry_widths_um starts at its current's need, not at the
+        // neck; the net may have been seeded here by an earlier need-width trace (narrower than its
+        // class) or by a necked retry. Only when the need does not route does it start at the neck.
+        int needHalfWidth =
+            AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
+        if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
+          AutorouteAttemptResult atNeed =
+              retryConnectionAt(
+                  needHalfWidth,
+                  /* markNecked= */ false,
+                  routeNetNo,
+                  autorouteControl,
+                  currentViaCosts,
+                  routeStartSet,
+                  routeDestSet,
+                  rippedItemList,
+                  ripupCosts,
+                  ripupPassNo,
+                  timeLimit,
+                  /* planned= */ false,
+                  /* quiet= */ true);
+          if (atNeed != null) {
+            AutorouteAttemptResult rejection =
+                applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
+            if (rejection != null) {
+              return rejection;
+            }
+            router.startNeedRouted++;
+            return atNeed;
+          }
+          router.startNeedFailed++;
+          if (attempt.rollsBack) {
+            attempt.rollbackForRetry();
+            beforeStart = router.board.communication.idGenerator.maxGeneratedId();
+          }
+        }
         AutorouteAttemptResult started =
             retryConnectionNecked(
                 routeNetNo,

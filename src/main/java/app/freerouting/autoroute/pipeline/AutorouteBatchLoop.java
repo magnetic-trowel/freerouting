@@ -782,6 +782,15 @@ final class AutorouteBatchLoop {
               + " did not route.");
     }
 
+    if (router.startNeedRouted + router.startNeedFailed > 0) {
+      job.logInfo(
+          "Start at need: "
+              + router.startNeedRouted
+              + " connection(s) of nets that needed a narrower width before routed at their class's current need, "
+              + router.startNeedFailed
+              + " started at the neck width.");
+    }
+
     if (router.needRetryRouted + router.needRetryFailed > 0) {
       job.logInfo(
           "Need-width retry: "
