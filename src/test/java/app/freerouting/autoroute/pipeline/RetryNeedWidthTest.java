@@ -56,6 +56,9 @@ class RetryNeedWidthTest {
   // the same with a 1300 um gap: the class width passes
   private static final String WIDE_DSN = DSN.replace("4650", "4350").replace("5350", "5650");
 
+  // the keepouts meet: no gap at all, so a fill across them falls into two islands
+  private static final String CUT_DSN = DSN.replace("4650", "5000").replace("5350", "5000");
+
   private record Setup(RoutingBoard board, BatchAutorouter router, Pin a, int x) {}
 
   private static Setup prepare(String retryWidths) {
@@ -249,6 +252,21 @@ class RetryNeedWidthTest {
     assertTrue(s.router().pourJoins > 0);
     assertMaxHalfWidth(s, 200);
     assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  @Test
+  void twoIslandsOfOneFracturedFillAreAPourJoin() {
+    // one fill of the net across the cut, with pad A on one island and pad B on the other: the
+    // fill is a single (connected) item, and the join of its islands is a pour join all the same
+    Setup s = prepare("NET:250", CUT_DSN);
+    ConductionArea pour = fill(s, 1000, 19000);
+    assertTrue(pour.isFractured());
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertTrue(route(s).state != AutorouteAttemptState.ROUTED);
+    assertTrue(s.router().pourJoins > 0);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
   }
 
   @Test
