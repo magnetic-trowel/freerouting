@@ -76,6 +76,16 @@ final class AutorouteConnectionRouter {
     return router.board.planeEscapeObstacles(pin, netNo, connectedSet, destinations);
   }
 
+  /** True when {@code items} hold a conduction area (pour fill) of net {@code netNo}. */
+  static boolean hasOwnFill(Set<Item> items, int netNo) {
+    for (Item it : items) {
+      if (it instanceof ConductionArea && it.containsNet(netNo)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private static double boxGap(IntBox a, IntBox b) {
     double dx = Math.max(0, Math.max(b.ll.x - a.ur.x, a.ll.x - b.ur.x));
     double dy = Math.max(0, Math.max(b.ll.y - a.ur.y, a.ll.y - b.ur.y));
@@ -296,6 +306,17 @@ final class AutorouteConnectionRouter {
       // follows and may neck.
       boolean escaping = !planeEscapeObstacles.isEmpty();
 
+      // HaslamPCB: a pour join (a fill of the net's own pour at both ends, island to island) shares
+      // the net's current with the pour instead of carrying a pad's current: it gets the
+      // class-width search only, never a necked start, need or necked retry; a join the class
+      // width does not make is left to the pour stitch and cut-off repair, which join fills with
+      // vias. A pad joining its pour by a track carries that pad's current and keeps the ladder.
+      boolean pourJoin =
+          hasOwnFill(connectedSet, routeNetNo) && hasOwnFill(unconnectedSet, routeNetNo);
+      if (pourJoin) {
+        router.pourJoins++;
+      }
+
       // start_necked: a net that needed the neck before routes at the neck width, ripping like any
       // search, and
       // that result stands. The class-width search it skips would use up the space before the
@@ -309,6 +330,7 @@ final class AutorouteConnectionRouter {
           AutorouteControl.carriesCurrent(router.board, router.settings, routeNetNo);
       if (router.startNecked
           && !escaping
+          && !pourJoin
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
@@ -408,6 +430,7 @@ final class AutorouteConnectionRouter {
       if ((autorouteResult.state == AutorouteAttemptState.FAILED
               || autorouteResult.state == AutorouteAttemptState.INSERT_ERROR)
           && !escaping
+          && !pourJoin
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0) {
         if (attempt.rollsBack) {
           // The necked retry starts from the board before the failed attempt.

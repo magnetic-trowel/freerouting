@@ -782,6 +782,14 @@ final class AutorouteBatchLoop {
               + " did not and went on to the class-width search.");
     }
 
+    if (router.pourJoins > 0) {
+      job.logInfo(
+          "Pour joins: "
+              + router.pourJoins
+              + " connection attempt(s) with a fill of their own net at both ends, searched at class"
+              + " width only (no necked start, need or necked retry).");
+    }
+
     if (router.startCurrentAtClass > 0) {
       job.logInfo(
           "Start at class width: "

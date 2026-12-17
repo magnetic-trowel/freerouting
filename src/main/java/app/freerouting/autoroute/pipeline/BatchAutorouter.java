@@ -171,6 +171,9 @@ public final class BatchAutorouter extends NamedAlgorithm {
    */
   public int startCurrentAtClass;
 
+  /** Connection attempts that were pour joins: class-width search only, no neck or need retry. */
+  public int pourJoins;
+
   /** Test only: the necked start of a connection finds no route (its fall-through is tested). */
   boolean neckedStartBlockedForTest;
 

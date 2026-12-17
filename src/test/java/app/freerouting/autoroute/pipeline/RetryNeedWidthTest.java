@@ -9,11 +9,14 @@ import app.freerouting.autoroute.AutorouteAttemptResult;
 import app.freerouting.autoroute.AutorouteAttemptState;
 import app.freerouting.autoroute.maze.AutorouteControl;
 import app.freerouting.board.facade.RoutingBoard;
+import app.freerouting.board.model.items.ConductionArea;
 import app.freerouting.board.model.items.Item;
 import app.freerouting.board.model.items.Pin;
 import app.freerouting.board.model.items.Trace;
+import app.freerouting.board.model.structure.FixedState;
 import app.freerouting.core.StoppableThread;
 import app.freerouting.drc.DesignRulesChecker;
+import app.freerouting.geometry.planar.IntBox;
 import app.freerouting.io.BoardReadResult;
 import app.freerouting.io.specctra.DsnReader;
 import app.freerouting.settings.RouterSettings;
@@ -212,6 +215,51 @@ class RetryNeedWidthTest {
     assertEquals(0, s.router().startNeckedRouted);
     assertMaxHalfWidth(s, 200);
     assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  /** A fill of net X over a pad box (x0..x1): pad A at 3000, pad B at 17000. */
+  private static ConductionArea fill(Setup s, int x0, int x1) {
+    return s.board()
+        .insertConductionArea(
+            new IntBox(x0, 3000, x1, 7000), 0, new int[] {s.x()}, 1, true, FixedState.SYSTEM_FIXED);
+  }
+
+  @Test
+  void anIslandToIslandJoinIsNeitherRetriedAtItsNeedNorNecked() {
+    // a fill of the net at both ends: the pour shares the current, and a join the class width
+    // does not make is left to the pour stitch instead of a narrow track
+    Setup s = prepare("NET:250");
+    fill(s, 1000, 5000);
+    fill(s, 15000, 19000);
+    s.router().setStartNecked(true);
+    s.router().getNeckedRouteNets().add(s.x());
+    assertTrue(route(s).state != AutorouteAttemptState.ROUTED);
+    assertTrue(s.router().pourJoins > 0);
+    assertEquals(0, s.router().needRetryRouted + s.router().needRetryFailed);
+    assertEquals(0, s.router().startNeckedRouted + s.router().startNeckedFailed);
+    assertTrue(s.board().getTraces().stream().noneMatch(t -> t.containsNet(s.x())));
+  }
+
+  @Test
+  void anIslandToIslandJoinRoutesAtItsClassWidthWhereThatFits() {
+    Setup s = prepare("NET:250", WIDE_DSN);
+    fill(s, 1000, 5000);
+    fill(s, 15000, 19000);
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertTrue(s.router().pourJoins > 0);
+    assertMaxHalfWidth(s, 200);
+    assertTrue(new DesignRulesChecker(s.board(), null).getAllClearanceViolations().isEmpty());
+  }
+
+  @Test
+  void aPadJoiningItsPourKeepsTheNeedRetry() {
+    // pad A to the fill around pad B: the track carries A's current, so it is retried at its need
+    Setup s = prepare("NET:250");
+    fill(s, 15000, 19000);
+    assertEquals(AutorouteAttemptState.ROUTED, route(s).state);
+    assertEquals(0, s.router().pourJoins);
+    assertEquals(1, s.router().needRetryRouted);
+    assertMaxHalfWidth(s, 125);
   }
 
   @Test
