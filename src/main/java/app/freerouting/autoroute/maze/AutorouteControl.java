@@ -30,7 +30,8 @@ public class AutorouteControl {
   public final ExpansionCostFactor[] traceCosts;
 
   public final double[] bendCosts;
-  public final boolean withNeckdown;
+  /** Neck-down at pins: automatic_neckdown, or the net carries a planned current. */
+  public boolean withNeckdown;
 
   /**
    * The narrowest trace half width any neckdown may use, including necks derived from pad widths:
@@ -308,6 +309,10 @@ public class AutorouteControl {
 
   private void initNet(int netNumber, RoutingBoard board, int viaCosts) {
     this.netNumber = netNumber;
+    if (!withNeckdown && carriesCurrent(board, settings, netNumber)) {
+      // HaslamPCB: a net with a planned current enters narrow pins at a neck, not whole at the neck
+      withNeckdown = true;
+    }
     Net currentNet = board.rules.nets.get(netNumber);
     NetClass currentNetClass;
     if (currentNet != null) {
@@ -522,6 +527,88 @@ public class AutorouteControl {
     }
     int neckWidth = (int) Math.round(board.communication.physicalToBoard(neckWidthUm, Unit.UM));
     return Math.max(Math.max(1, neckWidth / 2), board.rules.getMinAllowedTraceHalfWidth());
+  }
+
+  /**
+   * HaslamPCB: whether net {@code netNo} carries a planned current (an entry in {@code
+   * autorouter.current_net_widths_um}): it never starts necked and necks down at pins.
+   */
+  public static boolean carriesCurrent(RoutingBoard board, RouterSettings settings, int netNo) {
+    return needWidthUm(board, settings, netNo) > 0;
+  }
+
+  private static double needWidthUm(RoutingBoard board, RouterSettings settings, int netNo) {
+    if (board == null
+        || settings == null
+        || settings.autorouter == null
+        || settings.autorouter.currentNetWidthsUm == null
+        || settings.autorouter.currentNetWidthsUm.isBlank()) {
+      return 0;
+    }
+    Net net = board.rules.nets.get(netNo);
+    if (net == null) {
+      return 0;
+    }
+    Double um = retryWidths(settings.autorouter.currentNetWidthsUm).get(net.name);
+    return um != null ? um : 0;
+  }
+
+  /**
+   * HaslamPCB: the trace half width, in board units, that the current of net {@code netNo} needs
+   * (its entry in {@code autorouter.current_net_widths_um}), at least the minimum allowed trace half
+   * width; 0 when the net has no entry. A connection that fails at its class width is retried there
+   * before the neck width when it lies between the two.
+   */
+  public static int retryNeedHalfWidth(RoutingBoard board, RouterSettings settings, int netNo) {
+    double um = needWidthUm(board, settings, netNo);
+    if (um <= 0) {
+      return 0;
+    }
+    int width = (int) Math.round(board.communication.physicalToBoard(um, Unit.UM));
+    return Math.max(Math.max(1, width / 2), board.rules.getMinAllowedTraceHalfWidth());
+  }
+
+  /** The width (um) listed for net {@code netName} in a {@code net:um,net:um} list, else 0. */
+  public static double retryWidthUm(String list, String netName) {
+    Double um = retryWidths(list).get(netName);
+    return um != null ? um : 0;
+  }
+
+  private record ParsedWidths(String list, Map<String, Double> widths) {}
+
+  private static volatile ParsedWidths parsed = new ParsedWidths("", Map.of());
+
+  /** {net name: um} of a {@code net:um,...} list (names percent-decoded; bad entries left out), cached. */
+  static Map<String, Double> retryWidths(String list) {
+    if (list == null) {
+      return Map.of();
+    }
+    ParsedWidths p = parsed;
+    if (list.equals(p.list())) {
+      return p.widths();
+    }
+    Map<String, Double> out = new java.util.HashMap<>();
+    for (String entry : list.split(",")) {
+      int colon = entry.lastIndexOf(':');
+      if (colon <= 0) {
+        continue;
+      }
+      try {
+        double um = Double.parseDouble(entry.substring(colon + 1).trim());
+        if (um > 0) {
+          out.put(decode(entry.substring(0, colon).trim()), um);
+        }
+      } catch (NumberFormatException e) {
+        // left out
+      }
+    }
+    Map<String, Double> frozen = Map.copyOf(out);
+    parsed = new ParsedWidths(list, frozen);
+    return frozen;
+  }
+
+  private static String decode(String s) {
+    return s.replace("%2C", ",").replace("%3A", ":").replace("%25", "%");
   }
 
   /** The automatic neck half width per board, computed once: pins and net classes do not change. */

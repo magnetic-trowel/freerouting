@@ -301,36 +301,51 @@ final class AutorouteConnectionRouter {
       // that result stands. The class-width search it skips would use up the space before the
       // necked retry
       // and, when it routes, displace the neighbours the neck fits beside.
+      // HaslamPCB: a net with a planned current (current_net_widths_um) never starts necked: a
+      // necked start lays its current on the neck for the whole connection. It starts at its class
+      // width, as any other connection; its need is the thermal floor, tried only after the class
+      // width fails, and the neck after both.
+      boolean carriesCurrent =
+          AutorouteControl.carriesCurrent(router.board, router.settings, routeNetNo);
       if (router.startNecked
           && !escaping
           && AutorouteControl.retryNeckHalfWidth(router.board, router.settings) > 0
           && router.neckedRouteNets.contains(routeNetNo)) {
         int beforeStart = router.board.communication.idGenerator.maxGeneratedId();
-        AutorouteAttemptResult started =
-            retryConnectionNecked(
-                routeNetNo,
-                autorouteControl,
-                currentViaCosts,
-                routeStartSet,
-                routeDestSet,
-                rippedItemList,
-                ripupCosts,
-                ripupPassNo,
-                timeLimit,
-                /* planned= */ true,
-                /* quiet= */ true);
-        if (started != null) {
-          if (started.state != AutorouteAttemptState.ROUTED) {
+        if (carriesCurrent) {
+          router.startCurrentAtClass++;
+        } else {
+          AutorouteAttemptResult started =
+              router.neckedStartBlockedForTest
+                  ? new AutorouteAttemptResult(AutorouteAttemptState.FAILED)
+                  : retryConnectionNecked(
+                      routeNetNo,
+                      autorouteControl,
+                      currentViaCosts,
+                      routeStartSet,
+                      routeDestSet,
+                      rippedItemList,
+                      ripupCosts,
+                      ripupPassNo,
+                      timeLimit,
+                      /* planned= */ true,
+                      /* quiet= */ true);
+          if (started != null && started.state != AutorouteAttemptState.ROUTED) {
+            // HaslamPCB: a necked start is a shortcut, never the last word: when the neck does not
+            // route, the connection goes the normal way (class width, need retry, necked retry)
             router.startNeckedFailed++;
+            if (attempt.rollsBack) {
+              attempt.rollbackForRetry();
+            }
+          } else if (started != null) {
+            AutorouteAttemptResult rejection =
+                applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
+            if (rejection != null) {
+              return rejection;
+            }
+            router.startNeckedRouted++;
             return started;
           }
-          AutorouteAttemptResult rejection =
-              applyStrictDrcAfterRoute(routeNetNo, beforeStart, ripupPassNo);
-          if (rejection != null) {
-            return rejection;
-          }
-          router.startNeckedRouted++;
-          return started;
         }
       }
 
@@ -399,6 +414,46 @@ final class AutorouteConnectionRouter {
           attempt.rollbackForRetry();
           maxItemIdBeforeRoute = router.board.communication.idGenerator.maxGeneratedId();
         }
+        // HaslamPCB: a net whose current needs less than its class width (current_net_widths_um) is
+        // first retried at that need, pins necked as at class width, before the whole connection
+        // falls to the neck width.
+        int needHalfWidth =
+            AutorouteControl.retryNeedHalfWidth(router.board, router.settings, routeNetNo);
+        boolean needFailed = false;
+        if (needHalfWidth > AutorouteControl.retryNeckHalfWidth(router.board, router.settings)) {
+          AutorouteAttemptResult needResult =
+              retryConnectionAt(
+                  needHalfWidth,
+                  /* markNecked= */ false,
+                  routeNetNo,
+                  autorouteControl,
+                  currentViaCosts,
+                  routeStartSet,
+                  routeDestSet,
+                  rippedItemList,
+                  ripupCosts,
+                  ripupPassNo,
+                  timeLimit,
+                  /* planned= */ false,
+                  /* quiet= */ false);
+          if (needResult != null) {
+            router.needRetryRouted++;
+            router.countNeedRetry(routeNetNo, 0);
+            AutorouteAttemptResult strictResult =
+                applyStrictDrcAfterRoute(routeNetNo, maxItemIdBeforeRoute, ripupPassNo);
+            if (strictResult != null) {
+              return strictResult;
+            }
+            return needResult;
+          }
+          router.needRetryFailed++;
+          router.countNeedRetry(routeNetNo, timeLimit.limitExceeded() ? 3 : 1);
+          needFailed = true;
+          if (attempt.rollsBack) {
+            attempt.rollbackForRetry();
+            maxItemIdBeforeRoute = router.board.communication.idGenerator.maxGeneratedId();
+          }
+        }
         AutorouteAttemptResult neckedResult =
             retryConnectionNecked(
                 routeNetNo,
@@ -412,6 +467,10 @@ final class AutorouteConnectionRouter {
                 timeLimit,
                 /* planned= */ false,
                 /* quiet= */ false);
+        if (neckedResult != null && needFailed) {
+          // diagnosis: the neck routed what the need did not (geometry), not a search out of time
+          router.countNeedRetry(routeNetNo, 2);
+        }
         if (neckedResult != null) {
           AutorouteAttemptResult strictResult =
               applyStrictDrcAfterRoute(routeNetNo, maxItemIdBeforeRoute, ripupPassNo);
@@ -449,7 +508,41 @@ final class AutorouteConnectionRouter {
       TimeLimit timeLimit,
       boolean planned,
       boolean quiet) {
-    int neckHalfWidth = AutorouteControl.retryNeckHalfWidth(router.board, router.settings);
+    return retryConnectionAt(
+        AutorouteControl.retryNeckHalfWidth(router.board, router.settings),
+        /* markNecked= */ true,
+        routeNetNo,
+        originalControl,
+        viaCosts,
+        routeStartSet,
+        routeDestSet,
+        rippedItemList,
+        ripupCosts,
+        ripupPassNo,
+        timeLimit,
+        planned,
+        quiet);
+  }
+
+  /**
+   * Retries a connection along its whole length at {@code neckHalfWidth} where its class is wider.
+   * {@code markNecked}: a routed retry adds the net to the necked nets (start_necked); a retry at
+   * the net's current need does not, its later connections try the class width first.
+   */
+  private AutorouteAttemptResult retryConnectionAt(
+      int neckHalfWidth,
+      boolean markNecked,
+      int routeNetNo,
+      AutorouteControl originalControl,
+      int viaCosts,
+      Set<Item> routeStartSet,
+      Set<Item> routeDestSet,
+      SortedSet<Item> rippedItemList,
+      Map<Item, Integer> ripupCosts,
+      int ripupPassNo,
+      TimeLimit timeLimit,
+      boolean planned,
+      boolean quiet) {
     if (neckHalfWidth <= 0) {
       return null;
     }
@@ -496,7 +589,9 @@ final class AutorouteConnectionRouter {
       return planned ? neckResult : null;
     }
 
-    router.neckedRouteNets.add(routeNetNo);
+    if (markNecked) {
+      router.neckedRouteNets.add(routeNetNo);
+    }
 
     long neckPullTightStart = BatchAutorouter.isBenchmarkProfileEnabled() ? System.nanoTime() : 0;
     router.board.optChangedArea(
@@ -511,7 +606,9 @@ final class AutorouteConnectionRouter {
     if (!quiet) {
       Net routeNet = router.board.rules.nets.get(routeNetNo);
       FRLogger.info(
-          (planned ? "Retry plan routed net '" : "Necked retry routed net '")
+          (planned
+                  ? "Retry plan routed net '"
+                  : markNecked ? "Necked retry routed net '" : "Need-width retry routed net '")
               + (routeNet != null ? routeNet.name : "#" + routeNetNo)
               + "' at "
               + Math.round(2 * neckHalfWidth * router.board.communication.boardUnitSize(Unit.UM))
