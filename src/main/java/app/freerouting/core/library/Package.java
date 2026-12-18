@@ -33,6 +33,10 @@ public class Package implements Comparable<Package>, ItemInfoPrinter.Printable, 
   public final boolean[] outlineIsClosed;
   public final Keepout[] keepouts;
   public final Keepout[] viaKeepouts;
+
+  /** Keepouts for traces only: vias are allowed in them. */
+  public final Keepout[] wireKeepouts;
+
   public final Keepout[] placeKeepoutArr;
 
   /** If false, the package is placed on the back side of the board. */
@@ -56,6 +60,37 @@ public class Package implements Comparable<Package>, ItemInfoPrinter.Printable, 
       Keepout[] placeKeepoutArr,
       boolean isFront,
       Packages packageList) {
+    this(
+        name,
+        id,
+        pins,
+        outline,
+        outlineWidths,
+        outlineIsClosed,
+        keepouts,
+        viaKeepouts,
+        new Keepout[0],
+        placeKeepoutArr,
+        isFront,
+        packageList);
+  }
+
+  /**
+   * Creates a new instance of Package with wire keepouts. The package list contains this package.
+   */
+  public Package(
+      String name,
+      int id,
+      Pin[] pins,
+      Shape[] outline,
+      double[] outlineWidths,
+      boolean[] outlineIsClosed,
+      Keepout[] keepouts,
+      Keepout[] viaKeepouts,
+      Keepout[] wireKeepouts,
+      Keepout[] placeKeepoutArr,
+      boolean isFront,
+      Packages packageList) {
     this.name = name;
     this.id = id;
     this.pins = pins;
@@ -64,6 +99,7 @@ public class Package implements Comparable<Package>, ItemInfoPrinter.Printable, 
     this.outlineIsClosed = outlineIsClosed;
     this.keepouts = keepouts;
     this.viaKeepouts = viaKeepouts;
+    this.wireKeepouts = wireKeepouts;
     this.placeKeepoutArr = placeKeepoutArr;
     this.isFront = isFront;
     this.packageList = packageList;

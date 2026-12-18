@@ -128,13 +128,16 @@ public class Component extends ScopeKeyword {
     }
     Package.Keepout[] currentKeepoutArr;
     String keepoutType;
-    for (int j = 0; j < 3; j++) {
+    for (int j = 0; j < 4; j++) {
       if (j == 0) {
         currentKeepoutArr = component.getPackage().keepouts;
         keepoutType = "(keepout ";
       } else if (j == 1) {
         currentKeepoutArr = component.getPackage().viaKeepouts;
         keepoutType = "(via_keepout ";
+      } else if (j == 3) {
+        currentKeepoutArr = component.getPackage().wireKeepouts;
+        keepoutType = "(wire_keepout ";
       } else {
         currentKeepoutArr = component.getPackage().placeKeepoutArr;
         keepoutType = "(place_keepout ";
@@ -188,6 +191,7 @@ public class Component extends ScopeKeyword {
       Map<String, ComponentPlacement.ItemClearanceInfo> pinInfos = new TreeMap<>();
       Map<String, ComponentPlacement.ItemClearanceInfo> keepoutInfos = new TreeMap<>();
       Map<String, ComponentPlacement.ItemClearanceInfo> viaKeepoutInfos = new TreeMap<>();
+      Map<String, ComponentPlacement.ItemClearanceInfo> wireKeepoutInfos = new TreeMap<>();
       Map<String, ComponentPlacement.ItemClearanceInfo> placeKeepoutInfos = new TreeMap<>();
 
       String name = scanner.nextString(true);
@@ -211,6 +215,7 @@ public class Component extends ScopeKeyword {
               pinInfos,
               keepoutInfos,
               viaKeepoutInfos,
+              wireKeepoutInfos,
               placeKeepoutInfos,
               null);
         } else {
@@ -271,6 +276,12 @@ public class Component extends ScopeKeyword {
             return null;
           }
           viaKeepoutInfos.put(currentKeepoutInfo.name, currentKeepoutInfo);
+        } else if (nextToken == Keyword.WIRE_KEEPOUT) {
+          ComponentPlacement.ItemClearanceInfo currentKeepoutInfo = readItemClearanceInfo(scanner);
+          if (currentKeepoutInfo == null) {
+            return null;
+          }
+          wireKeepoutInfos.put(currentKeepoutInfo.name, currentKeepoutInfo);
         } else if (nextToken == PLACE_KEEPOUT) {
           ComponentPlacement.ItemClearanceInfo currentKeepoutInfo = readItemClearanceInfo(scanner);
           if (currentKeepoutInfo == null) {
@@ -299,6 +310,7 @@ public class Component extends ScopeKeyword {
           pinInfos,
           keepoutInfos,
           viaKeepoutInfos,
+          wireKeepoutInfos,
           placeKeepoutInfos,
           partNumber);
     } catch (IOException e) {

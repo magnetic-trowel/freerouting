@@ -1339,8 +1339,9 @@ public class Network extends ScopeKeyword {
       }
     }
 
-    // insert the keepouts belonging to the package (k = 1 for via keepouts)
-    for (int k = 0; k <= 2; k++) {
+    // insert the keepouts belonging to the package (k = 1 for via keepouts, k = 3 for wire
+    // keepouts)
+    for (int k = 0; k <= 3; k++) {
       Package.Keepout[] keepouts;
       Map<String, ComponentPlacement.ItemClearanceInfo> currentKeepoutInfos;
       if (k == 0) {
@@ -1349,6 +1350,9 @@ public class Network extends ScopeKeyword {
       } else if (k == 1) {
         keepouts = currentPackage.viaKeepouts;
         currentKeepoutInfos = location.via_keepout_infos;
+      } else if (k == 3) {
+        keepouts = currentPackage.wireKeepouts;
+        currentKeepoutInfos = location.wire_keepout_infos;
       } else {
         keepouts = currentPackage.placeKeepoutArr;
         currentKeepoutInfos = location.place_keepout_infos;
@@ -1393,6 +1397,17 @@ public class Network extends ScopeKeyword {
                 newComponent.id,
                 currentKeepout.name,
                 fixedState);
+          } else if (k == 3) {
+            routingBoard.insertWireObstacle(
+                currentKeepout.area,
+                layer,
+                componentTranslation,
+                rotationInDegree,
+                !location.isFront,
+                clearanceClass,
+                newComponent.id,
+                currentKeepout.name,
+                fixedState);
           } else if (k == 1) {
             routingBoard.insertViaObstacle(
                 currentKeepout.area,
@@ -1422,6 +1437,17 @@ public class Network extends ScopeKeyword {
             if (routingBoard.layerStructure.layers[j].isSignal) {
               if (k == 0) {
                 routingBoard.insertObstacle(
+                    currentKeepout.area,
+                    j,
+                    componentTranslation,
+                    rotationInDegree,
+                    !location.isFront,
+                    clearanceClass,
+                    newComponent.id,
+                    currentKeepout.name,
+                    fixedState);
+              } else if (k == 3) {
+                routingBoard.insertWireObstacle(
                     currentKeepout.area,
                     j,
                     componentTranslation,
