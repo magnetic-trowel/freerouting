@@ -111,6 +111,31 @@ public class Packages implements Serializable {
       Package.Keepout[] viaKeepouts,
       Package.Keepout[] placeKeepoutArr,
       boolean isFront) {
+    return add(
+        name,
+        pins,
+        outline,
+        outlineWidths,
+        outlineIsClosed,
+        keepouts,
+        viaKeepouts,
+        new Package.Keepout[0],
+        placeKeepoutArr,
+        isFront);
+  }
+
+  /** Appends a new package with the specified data, wire keepouts included, to this object. */
+  public Package add(
+      String name,
+      Package.Pin[] pins,
+      Shape[] outline,
+      double[] outlineWidths,
+      boolean[] outlineIsClosed,
+      Package.Keepout[] keepouts,
+      Package.Keepout[] viaKeepouts,
+      Package.Keepout[] wireKeepouts,
+      Package.Keepout[] placeKeepoutArr,
+      boolean isFront) {
     Package newPackage =
         new Package(
             name,
@@ -121,6 +146,7 @@ public class Packages implements Serializable {
             outlineIsClosed,
             keepouts,
             viaKeepouts,
+            wireKeepouts,
             placeKeepoutArr,
             isFront,
             this);

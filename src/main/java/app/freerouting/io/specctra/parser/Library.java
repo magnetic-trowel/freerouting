@@ -506,11 +506,14 @@ public class Library extends ScopeKeyword {
       }
       generateMissingKeepoutNames("keepout_", currentPackage.keepouts);
       generateMissingKeepoutNames("via_keepout_", currentPackage.viaKeepouts);
+      generateMissingKeepoutNames("wire_keepout_", currentPackage.wireKeepouts);
       generateMissingKeepoutNames("place_keepout_", currentPackage.placeKeepouts);
       app.freerouting.core.library.Package.Keepout[] keepouts =
           toBoardKeepouts(currentPackage.keepouts, scopeParameter.coordinateTransform);
       app.freerouting.core.library.Package.Keepout[] viaKeepouts =
           toBoardKeepouts(currentPackage.viaKeepouts, scopeParameter.coordinateTransform);
+      app.freerouting.core.library.Package.Keepout[] wireKeepouts =
+          toBoardKeepouts(currentPackage.wireKeepouts, scopeParameter.coordinateTransform);
       app.freerouting.core.library.Package.Keepout[] placeKeepoutArr =
           toBoardKeepouts(currentPackage.placeKeepouts, scopeParameter.coordinateTransform);
       board.library.packages.add(
@@ -521,6 +524,7 @@ public class Library extends ScopeKeyword {
           outlineIsClosed,
           keepouts,
           viaKeepouts,
+          wireKeepouts,
           placeKeepoutArr,
           currentPackage.isFront);
     }

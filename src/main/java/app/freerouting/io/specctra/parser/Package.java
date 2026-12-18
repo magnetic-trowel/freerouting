@@ -30,6 +30,13 @@ public class Package {
   /** Collection of via keepoouts belonging to this package. */
   public final Collection<Shape.ReadAreaScopeResult> viaKeepouts;
 
+  /**
+   * Collection of wire keepouts (traces prohibited, vias allowed) belonging to this package. Read
+   * here as in the structure scope: before, an image's wire_keepout was skipped without a word and
+   * the router laid traces through it.
+   */
+  public final Collection<Shape.ReadAreaScopeResult> wireKeepouts;
+
   /** Collection of place keepoouts belonging to this package. */
   public final Collection<Shape.ReadAreaScopeResult> placeKeepouts;
 
@@ -43,6 +50,7 @@ public class Package {
       Collection<Shape> outline,
       Collection<Shape.ReadAreaScopeResult> keepouts,
       Collection<Shape.ReadAreaScopeResult> viaKeepouts,
+      Collection<Shape.ReadAreaScopeResult> wireKeepouts,
       Collection<Shape.ReadAreaScopeResult> placeKeepouts,
       boolean isFront) {
     this.name = name;
@@ -50,6 +58,7 @@ public class Package {
     this.outline = outline;
     this.keepouts = keepouts;
     this.viaKeepouts = viaKeepouts;
+    this.wireKeepouts = wireKeepouts;
     this.placeKeepouts = placeKeepouts;
     this.isFront = isFront;
   }
@@ -60,6 +69,7 @@ public class Package {
       Collection<Shape> outline = new LinkedList<>();
       Collection<Shape.ReadAreaScopeResult> keepouts = new LinkedList<>();
       Collection<Shape.ReadAreaScopeResult> viaKeepouts = new LinkedList<>();
+      Collection<Shape.ReadAreaScopeResult> wireKeepouts = new LinkedList<>();
       Collection<Shape.ReadAreaScopeResult> placeKeepouts = new LinkedList<>();
       Object nextToken = scanner.nextToken();
       if (!(nextToken instanceof String packageName)) {
@@ -125,6 +135,18 @@ public class Package {
             if (keepoutArea != null) {
               viaKeepouts.add(keepoutArea);
             }
+          } else if (nextToken == Keyword.WIRE_KEEPOUT) {
+            Shape.ReadAreaScopeResult keepoutArea =
+                Shape.readAreaScope(scanner, layerStructure, false);
+            if (keepoutArea != null) {
+              wireKeepouts.add(keepoutArea);
+            } else {
+              FRLogger.error(
+                  "Package.read_scope: could not read wire keepout area of package '"
+                      + packageName
+                      + "'",
+                  null);
+            }
           } else if (nextToken == Keyword.PLACE_KEEPOUT) {
             Shape.ReadAreaScopeResult keepoutArea =
                 Shape.readAreaScope(scanner, layerStructure, false);
@@ -142,7 +164,14 @@ public class Package {
         pinInfoArr[i] = it.next();
       }
       return new Package(
-          packageName, pinInfoArr, outline, keepouts, viaKeepouts, placeKeepouts, isFront);
+          packageName,
+          pinInfoArr,
+          outline,
+          keepouts,
+          viaKeepouts,
+          wireKeepouts,
+          placeKeepouts,
+          isFront);
     } catch (IOException e) {
       FRLogger.error("Package.read_scope: IO error scanning file", e);
       return null;
@@ -188,10 +217,13 @@ public class Package {
     }
     // write the keepouts belonging to  the package.
     for (int i = 0; i < boardPackage.keepouts.length; i++) {
-      writePackageKeepout(boardPackage.keepouts[i], scopeParameter, false);
+      writePackageKeepout(boardPackage.keepouts[i], scopeParameter, "keepout");
     }
     for (int i = 0; i < boardPackage.viaKeepouts.length; i++) {
-      writePackageKeepout(boardPackage.viaKeepouts[i], scopeParameter, true);
+      writePackageKeepout(boardPackage.viaKeepouts[i], scopeParameter, "via_keepout");
+    }
+    for (int i = 0; i < boardPackage.wireKeepouts.length; i++) {
+      writePackageKeepout(boardPackage.wireKeepouts[i], scopeParameter, "wire_keepout");
     }
     // write the package outline.
     if (boardPackage.outline != null) {
@@ -210,7 +242,7 @@ public class Package {
   private static void writePackageKeepout(
       app.freerouting.core.library.Package.Keepout keepout,
       WriteScopeParameter scopeParameter,
-      boolean isViaKeepout)
+      String keepoutKeyword)
       throws IOException {
     Layer keepoutLayer;
     if (keepout.layer >= 0) {
@@ -230,11 +262,7 @@ public class Package {
       holes = keepout.area.getHoles();
     }
     scopeParameter.file.startScope();
-    if (isViaKeepout) {
-      scopeParameter.file.write("via_keepout");
-    } else {
-      scopeParameter.file.write("keepout");
-    }
+    scopeParameter.file.write(keepoutKeyword);
     Shape dsnShape = scopeParameter.coordinateTransform.boardToDsn(boundaryShape, keepoutLayer);
     if (dsnShape != null) {
       dsnShape.writeScope(scopeParameter.file, scopeParameter.identifierType);

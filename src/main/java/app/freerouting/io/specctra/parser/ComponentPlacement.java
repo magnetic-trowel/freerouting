@@ -51,6 +51,9 @@ public class ComponentPlacement {
     public final Map<String, ItemClearanceInfo> via_keepout_infos;
 
     @SuppressWarnings("checkstyle:GoogleNonConstantFieldName")
+    public final Map<String, ItemClearanceInfo> wire_keepout_infos;
+
+    @SuppressWarnings("checkstyle:GoogleNonConstantFieldName")
     public final Map<String, ItemClearanceInfo> place_keepout_infos;
 
     public final String partNumber;
@@ -64,6 +67,7 @@ public class ComponentPlacement {
         Map<String, ItemClearanceInfo> pinInfos,
         Map<String, ItemClearanceInfo> keepoutInfos,
         Map<String, ItemClearanceInfo> viaKeepoutInfos,
+        Map<String, ItemClearanceInfo> wireKeepoutInfos,
         Map<String, ItemClearanceInfo> placeKeepoutInfos,
         String partNumber) {
       this.name = name;
@@ -74,6 +78,7 @@ public class ComponentPlacement {
       pin_infos = pinInfos;
       keepout_infos = keepoutInfos;
       via_keepout_infos = viaKeepoutInfos;
+      wire_keepout_infos = wireKeepoutInfos;
       place_keepout_infos = placeKeepoutInfos;
       this.partNumber = partNumber;
     }
