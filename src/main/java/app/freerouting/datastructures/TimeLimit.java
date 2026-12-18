@@ -30,8 +30,35 @@ public class TimeLimit {
    * counted by {@code meter}, if not null.
    */
   public TimeLimit(int milliSeconds, Meter meter) {
-    this.maxSteps = milliSeconds * STEPS_PER_MILLISECOND;
+    this(milliSeconds * STEPS_PER_MILLISECOND, meter);
+  }
+
+  private TimeLimit(long maxSteps, Meter meter, boolean bound) {
+    this.maxSteps = maxSteps;
     this.meter = meter;
+    this.bound = bound;
+  }
+
+  private TimeLimit(long maxSteps, Meter meter) {
+    this(maxSteps, meter, false);
+  }
+
+  /** Whether a step bound (see {@link #bounded}) and not the nominal budget sets the limit. */
+  private final boolean bound;
+
+  /**
+   * A budget of {@code milliSeconds} nominal milliseconds, lowered to {@code stepBound} steps when
+   * that is positive and smaller; its steps are also counted by {@code meter}, if not null.
+   */
+  public static TimeLimit bounded(int milliSeconds, long stepBound, Meter meter) {
+    long steps = milliSeconds * STEPS_PER_MILLISECOND;
+    boolean binds = stepBound > 0 && stepBound < steps;
+    return new TimeLimit(binds ? stepBound : steps, meter, binds);
+  }
+
+  /** Whether a step bound set this limit and the steps reached it. */
+  public boolean boundExceeded() {
+    return bound && steps > maxSteps;
   }
 
   /** Counts one step and returns true, if the budget provided in the constructor is exceeded. */

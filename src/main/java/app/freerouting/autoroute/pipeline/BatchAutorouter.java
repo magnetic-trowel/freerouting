@@ -289,6 +289,53 @@ public final class BatchAutorouter extends NamedAlgorithm {
   /** Whether the last pass stopped part way because {@link #workBudgetSpent} said so. */
   boolean passStoppedByWork;
 
+  /**
+   * The work units of the job's budget (autorouter.max_work) left, counting the pass's work so far:
+   * set by the pass loop with {@link #workBudgetSpent}. Null: no budget.
+   */
+  java.util.function.LongSupplier workLeft;
+
+  /**
+   * The search steps the connection being routed may use, 0 for no bound. The first pass gives each
+   * connection its share of the work left: the work left over the connections the pass has still to
+   * try ({@link AutoroutePassRunner}). A connection that reaches it fails for this pass, and the
+   * next pass tries it again, instead of one hard connection spending the budget of all the others.
+   */
+  long connectionStepBound;
+
+  /** {@link #searchSteps} when the connection being routed started. */
+  long connectionStepsStart;
+
+  /** The search limits {@link #connectionLimit} made for the connection being routed. */
+  final java.util.List<app.freerouting.datastructures.TimeLimit> connectionLimits =
+      new java.util.ArrayList<>();
+
+  /**
+   * A search limit for the connection being routed: {@code milliSeconds} nominal milliseconds, and
+   * under {@link #connectionStepBound} what the connection's searches so far left of it (at least
+   * one step), so all its searches and retries share one bound.
+   */
+  app.freerouting.datastructures.TimeLimit connectionLimit(int milliSeconds) {
+    long left =
+        this.connectionStepBound > 0
+            ? Math.max(
+                1,
+                this.connectionStepBound - (this.searchSteps.steps() - this.connectionStepsStart))
+            : 0;
+    app.freerouting.datastructures.TimeLimit limit =
+        app.freerouting.datastructures.TimeLimit.bounded(milliSeconds, left, this.searchSteps);
+    if (this.connectionStepBound > 0) {
+      this.connectionLimits.add(limit);
+    }
+    return limit;
+  }
+
+  /** Whether a search of the connection being routed stopped at {@link #connectionStepBound}. */
+  boolean connectionHitBound() {
+    return this.connectionLimits.stream()
+        .anyMatch(app.freerouting.datastructures.TimeLimit::boundExceeded);
+  }
+
   /** Sets {@link #searchStepLimit}; 0 or less means no limit. */
   public void setSearchStepLimit(long limit) {
     this.searchStepLimit = Math.max(0, limit);

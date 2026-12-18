@@ -190,15 +190,17 @@ final class AutorouteConnectionRouter {
     control.poursAreTargets = false;
     control.removeUnconnectedVias = router.isRemoveUnconnectedVias();
     int maxItemIdBefore = board.communication.idGenerator.maxGeneratedId();
+    TimeLimit limit = router.connectionLimit(100000);
     AutorouteEngine engine =
         board.initAutoroute(
             routeNetNo,
             control.traceClearanceClassIndex,
             router.thread,
-            new TimeLimit(100000, router.searchSteps),
+            limit,
             router.isRetainAutorouteDatabase());
     AutorouteAttemptResult result =
         engine.autorouteConnection(startSet, destSet, control, new TreeSet<>(), new HashMap<>());
+
     if (result.state != AutorouteAttemptState.ROUTED) {
       return result;
     }
@@ -333,7 +335,9 @@ final class AutorouteConnectionRouter {
 
       double maxMilliseconds = 100000 * Math.pow(2, ripupPassNo - 1);
       maxMilliseconds = Math.min(maxMilliseconds, Integer.MAX_VALUE);
-      TimeLimit timeLimit = new TimeLimit((int) maxMilliseconds, router.searchSteps);
+      // in the first pass, the connection's share of the job's work left (connectionStepBound): its
+      // searches and retries share it, and one that reaches it fails for this pass
+      TimeLimit timeLimit = router.connectionLimit((int) maxMilliseconds);
 
       // The obstacles of a plane escape are set around the class-width search below only. A necked
       // search builds its own engine without them and would reach the plane through the copper

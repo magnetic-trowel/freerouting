@@ -422,8 +422,18 @@ final class AutorouteBatchLoop {
                           + fillWork(fillWeight, FillWorkMeter.count() - fillStart)
                       >= maxWork
               : null;
+      router.workLeft =
+          (maxWork != null && maxWork > 0)
+              ? () ->
+                  maxWork
+                      - (workBase
+                          + (router.searchSteps.steps() - stepsStart)
+                          + (long) passWorkNow
+                          + fillWork(fillWeight, FillWorkMeter.count() - fillStart))
+              : null;
       continueAutorouting = autoroutePass(currentPass);
       router.workBudgetSpent = null;
+      router.workLeft = null;
       final boolean stoppedByWork = router.passStoppedByWork;
 
       if (router.lastPassFailure != null) {
