@@ -89,14 +89,46 @@ class FirstPassConnectionBoundTest {
     assertTrue(unbounded.searchStepsUsed() > 100, "the blocked search alone is costlier than 100");
   }
 
+  private static long bound(
+      int passNo, java.util.function.LongSupplier workLeft, ConnectionNeed need, int toTry) {
+    return AutoroutePassRunner.connectionStepBound(
+        passNo, workLeft, need, 1, java.util.Map.of(1, toTry), n -> null, toTry);
+  }
+
+  /** Before any connection has routed nothing is measured: equal shares of the work left. */
   @Test
-  void theBoundIsTheWorkLeftOverTheConnectionsToTryInTheFirstPassOnly() {
-    assertEquals(250, AutoroutePassRunner.connectionStepBound(1, () -> 1000L, 4));
-    assertEquals(1, AutoroutePassRunner.connectionStepBound(1, () -> 0L, 4), "at least one step");
-    assertEquals(1, AutoroutePassRunner.connectionStepBound(1, () -> -5L, 4));
-    assertEquals(1000, AutoroutePassRunner.connectionStepBound(1, () -> 1000L, 0));
-    assertEquals(0, AutoroutePassRunner.connectionStepBound(2, () -> 1000L, 4), "later passes");
-    assertEquals(0, AutoroutePassRunner.connectionStepBound(1, null, 4), "no work budget");
+  void beforeAnythingRoutedTheBoundIsAnEqualShareInTheFirstPassOnly() {
+    ConnectionNeed none = new ConnectionNeed();
+    assertEquals(250, bound(1, () -> 1000L, none, 4));
+    assertEquals(1, bound(1, () -> 0L, none, 4), "at least one step");
+    assertEquals(1, bound(1, () -> -5L, none, 4));
+    assertEquals(1000, bound(1, () -> 1000L, none, 0));
+    assertEquals(0, bound(2, () -> 1000L, none, 4), "later passes");
+    assertEquals(0, bound(1, null, none, 4), "no work budget");
+  }
+
+  /**
+   * Once connections have routed, the bound binds only when the expected need of the connections
+   * still to try exceeds the work left, and then shares the work left by expected need: a wide
+   * power net that measured four times the work of a signal gets four times the share.
+   */
+  @Test
+  void sharesFollowTheMeasuredNeedAndOnlyBindWhenThePassDoesNotFit() {
+    String power = "power";
+    String signal = "signal";
+    java.util.function.IntFunction<Object> classOf = n -> n == 1 ? power : signal;
+    ConnectionNeed need = new ConnectionNeed();
+    need.routed(1, power, 400);
+    need.routed(2, signal, 100);
+    // net 1 (400 each) x2 + net 2 (100 each) x2 + net 3 (no data: its class, 100) x2 = 1200
+    java.util.Map<Integer, Integer> toTry = java.util.Map.of(1, 2, 2, 2, 3, 2);
+    assertEquals(0, need.bound(1200, 1, toTry, classOf, 6), "the pass fits: no bound");
+    assertEquals(200, need.bound(600, 1, toTry, classOf, 6), "power: 600 x 400 / 1200");
+    assertEquals(50, need.bound(600, 2, toTry, classOf, 6), "signal: 600 x 100 / 1200");
+    assertEquals(50, need.bound(600, 3, toTry, classOf, 6), "unmeasured net: its class");
+    assertEquals(400.0, need.expected(1, power));
+    // the mean of all is 250 for a net of an unmeasured class
+    assertEquals(250.0, need.expected(9, "other"));
   }
 
   @Test

@@ -50,6 +50,9 @@ final class AutoroutePassRunner {
    */
   private final Map<Integer, Integer> failureCounts = new HashMap<>();
 
+  /** The work the routed connections of this pass loop measured: the first pass's shares. */
+  private final ConnectionNeed connectionNeed = new ConnectionNeed();
+
   AutoroutePassRunner(BatchAutorouter router) {
     this.router = router;
   }
@@ -133,6 +136,16 @@ final class AutoroutePassRunner {
       Set<Integer> keptAwayNetsAttemptedInPass = new TreeSet<>();
       router.passStoppedByWork = false;
       int boundedFailures = 0;
+      int boundedConnections = 0;
+      int connectionsTried = 0;
+      Map<Integer, Integer> connectionsToTryByNet = new HashMap<>();
+      if (passNo == 1 && router.workLeft != null) {
+        for (Item item : autorouteItemList) {
+          for (int i = 0; i < item.netCount(); i++) {
+            connectionsToTryByNet.merge(item.getNetNumber(i), 1, Integer::sum);
+          }
+        }
+      }
       for (Item currentItem : autorouteItemList) {
         if (router.thread.isStopAutoRouterRequested()) {
           break;
@@ -167,9 +180,23 @@ final class AutoroutePassRunner {
           }
           router.totalItemsRouted++;
           router.board.startMarkingChangedArea();
-          // the first pass: each connection may spend its share of the work left, the work left
-          // over the connections still to try (this one included); later passes are not bounded
-          router.connectionStepBound = connectionStepBound(passNo, router.workLeft, itemsToGoCount);
+          // the first pass: each connection may spend its share of the work left, by its expected
+          // need among the connections still to try (ConnectionNeed); later passes are not bounded
+          final int routeNetNo = currentItem.getNetNumber(i);
+          router.connectionStepBound =
+              connectionStepBound(
+                  passNo,
+                  router.workLeft,
+                  connectionNeed,
+                  routeNetNo,
+                  connectionsToTryByNet,
+                  this::netClassOf,
+                  itemsToGoCount);
+          ++connectionsTried;
+          if (router.connectionStepBound > 0) {
+            ++boundedConnections;
+          }
+          connectionsToTryByNet.computeIfPresent(routeNetNo, (k, v) -> v > 1 ? v - 1 : null);
           router.connectionLimits.clear();
           router.connectionStepsStart = router.searchSteps.steps();
           router.connectionMeteredStart =
@@ -205,6 +232,15 @@ final class AutoroutePassRunner {
           if (router.connectionHitBound()
               && autorouterResult.state != AutorouteAttemptState.ROUTED) {
             ++boundedFailures;
+          }
+          if (autorouterResult.state == AutorouteAttemptState.ROUTED) {
+            connectionNeed.routed(
+                routeNetNo,
+                netClassOf(routeNetNo),
+                (router.searchSteps.steps() - router.connectionStepsStart)
+                    + (router.meteredWork != null
+                        ? router.meteredWork.getAsLong() - router.connectionMeteredStart
+                        : 0));
           }
           router.connectionStepBound = 0;
           router.connectionLimits.clear();
@@ -261,6 +297,15 @@ final class AutoroutePassRunner {
         }
       }
 
+      if (passNo == 1 && router.workLeft != null && router.job != null) {
+        router.job.logInfo(
+            "Pass #1: "
+                + boundedConnections
+                + " of "
+                + connectionsTried
+                + " connection(s) were bounded by their share of the work budget left; the others"
+                + " ran unbounded, as the pass was expected to fit.");
+      }
       if (boundedFailures > 0 && router.job != null) {
         router.job.logInfo(
             "Pass #"
@@ -787,16 +832,31 @@ final class AutoroutePassRunner {
         new Point[0]);
   }
 
+  /** The net class of net {@code netNo}, null without one. */
+  private Object netClassOf(int netNo) {
+    Net net = router.board.rules.nets.get(netNo);
+    return net != null ? net.getNetClass() : null;
+  }
+
   /**
-   * The search steps one connection of pass {@code passNo} may use: in the first pass, the job's
-   * work left ({@code workLeft}, null without a work budget) over the connections the pass has
-   * still to try, at least one step; 0 (no bound) in later passes and without a budget.
+   * The work one connection (net {@code netNo}) of pass {@code passNo} may use: in the first pass,
+   * its share of the job's work left ({@code workLeft}, null without a work budget) by its expected
+   * need among the connections the pass has still to try ({@link ConnectionNeed#bound}); 0 (no
+   * bound) in later passes, without a budget, and when the pass is expected to fit in the work
+   * left.
    */
   static long connectionStepBound(
-      int passNo, java.util.function.LongSupplier workLeft, int connectionsToTry) {
+      int passNo,
+      java.util.function.LongSupplier workLeft,
+      ConnectionNeed need,
+      int netNo,
+      Map<Integer, Integer> connectionsToTryByNet,
+      java.util.function.IntFunction<Object> classOf,
+      int connectionsToTry) {
     if (passNo != 1 || workLeft == null) {
       return 0;
     }
-    return Math.max(1, workLeft.getAsLong() / Math.max(1, connectionsToTry));
+    return need.bound(
+        workLeft.getAsLong(), netNo, connectionsToTryByNet, classOf, connectionsToTry);
   }
 }
