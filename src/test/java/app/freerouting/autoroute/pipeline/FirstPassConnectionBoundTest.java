@@ -145,8 +145,8 @@ class FirstPassConnectionBoundTest {
    */
   @Test
   void costlyNetsGetExtraOutOfTheSlackTheCheapOnesLeave() {
-    String power = "power";
-    String signal = "signal";
+    final String power = "power";
+    final String signal = "signal";
     java.util.function.IntFunction<Object> classOf = n -> n == 1 ? power : signal;
     ConnectionNeed need = new ConnectionNeed();
     need.tried(1, power, 400);
@@ -196,6 +196,68 @@ class FirstPassConnectionBoundTest {
       }
       assertTrue(extra <= slack + n, "extra " + extra + " above the slack " + slack);
     }
+  }
+
+  /**
+   * A ground net whose connections all reach their share and fail is censored without evidence: it
+   * gets the equal share, claims no extra and lends no slack. Mid-size power nets that route above
+   * the equal share get their need out of the slack of the cheap signals, and the 1000 ground
+   * connections cannot take it from them. Work left 122000 over 1220 connections: equal share 100.
+   */
+  @Test
+  void alwaysFailingGroundKeepsTheFloorAndMidSizePowerGetsTheSlack() {
+    final String gnd = "gnd";
+    final String power = "power";
+    final String signal = "signal";
+    ConnectionNeed need = new ConnectionNeed();
+    for (int i = 0; i < 50; i++) {
+      need.tried(1, gnd, 100, 100); // reached its share of 100 and failed
+    }
+    need.tried(2, power, 300);
+    need.tried(3, power, 300);
+    need.tried(4, signal, 20);
+    java.util.function.IntFunction<Object> classOf =
+        n -> n == 1 ? gnd : n == 2 || n == 3 ? power : signal;
+    java.util.Map<Integer, Integer> toTry = java.util.Map.of(1, 1000, 2, 10, 3, 10, 4, 200);
+    // slack 200 x 80 = 16000 covers the power excess 20 x 200 = 4000
+    assertEquals(100, need.bound(122000, 1, toTry, classOf, 1220), "ground: the floor");
+    assertEquals(300, need.bound(122000, 2, toTry, classOf, 1220), "power: its need");
+    assertEquals(300, need.bound(122000, 3, toTry, classOf, 1220));
+    assertEquals(100, need.bound(122000, 4, toTry, classOf, 1220), "signal: the floor");
+  }
+
+  /**
+   * A power net whose connections reached their share is censored there: its need is at least the
+   * share. With uncensored connections of its class above the share (300 and 500), it is valued at
+   * their mean, 400, and gets extra; censored at the share alone it would look like it needs the
+   * share and get none. Without uncensored work above the share there is no evidence and no extra.
+   */
+  @Test
+  void boundHitPowerNetWithUncensoredClassSiblingsAboveTheShareGetsExtra() {
+    final String power = "power";
+    final String signal = "signal";
+    ConnectionNeed need = new ConnectionNeed();
+    for (int i = 0; i < 3; i++) {
+      need.tried(5, power, 100, 100);
+    }
+    need.tried(2, power, 300);
+    need.tried(2, power, 500);
+    need.tried(4, signal, 20);
+    assertEquals(400.0, need.expected(5, power), "censored at 100: the mean above 100");
+    java.util.function.IntFunction<Object> classOf = n -> n == 4 ? signal : power;
+    java.util.Map<Integer, Integer> toTry = java.util.Map.of(5, 4, 2, 2, 4, 100);
+    long equal = 10600 / 106;
+    assertTrue(need.bound(10600, 5, toTry, classOf, 106) > equal, "extra for the bound-hit net");
+
+    ConnectionNeed noEvidence = new ConnectionNeed();
+    for (int i = 0; i < 3; i++) {
+      noEvidence.tried(5, power, 100, 100);
+    }
+    noEvidence.tried(2, power, 80);
+    noEvidence.tried(4, signal, 20);
+    assertEquals(100.0, noEvidence.expected(5, power), "nothing above 100: valued at its share");
+    assertEquals(
+        equal, noEvidence.bound(10600, 5, toTry, classOf, 106), "no evidence: the equal share");
   }
 
   /**

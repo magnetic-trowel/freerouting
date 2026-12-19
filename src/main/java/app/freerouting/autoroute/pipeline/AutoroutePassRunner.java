@@ -227,8 +227,8 @@ final class AutoroutePassRunner {
               && autorouterResult.state != AutorouteAttemptState.ROUTED) {
             ++boundedFailures;
           }
-          // every connection searched counts at the work it spent, routed or not (a failed one
-          // that reached its share counts at its share), so the need is not that of the easy ones
+          // every connection searched is an observation of its net's need, routed or not; one that
+          // reached its share and failed is censored there (ConnectionNeed)
           if (autorouterResult.state != AutorouteAttemptState.ALREADY_CONNECTED
               && autorouterResult.state != AutorouteAttemptState.NO_UNCONNECTED_NETS
               && autorouterResult.state != AutorouteAttemptState.CONNECTED_TO_PLANE) {
@@ -238,7 +238,12 @@ final class AutoroutePassRunner {
                 (router.searchSteps.steps() - router.connectionStepsStart)
                     + (router.meteredWork != null
                         ? router.meteredWork.getAsLong() - router.connectionMeteredStart
-                        : 0));
+                        : 0),
+                // reached its share and failed: censored, its need is at least the share
+                router.connectionHitBound()
+                        && autorouterResult.state != AutorouteAttemptState.ROUTED
+                    ? router.connectionStepBound
+                    : 0);
           }
           router.connectionStepBound = 0;
           router.connectionLimits.clear();
