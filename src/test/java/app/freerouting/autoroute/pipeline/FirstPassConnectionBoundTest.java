@@ -137,27 +137,65 @@ class FirstPassConnectionBoundTest {
   }
 
   /**
-   * Once connections have been searched, the work left is shared in proportion to the expected need
-   * of the connections still to try: a wide power net that spent four times the work of a signal
-   * gets four times the share. The shares add up to the work left, even when that is more than the
-   * expected need of all of them: there is no unbounded case.
+   * Once connections have been searched, every connection gets at least the equal share of the work
+   * left, and a net expected above it gets extra out of the slack the cheaper ones leave. Here the
+   * work left is 600 over 6 connections (equal share 100): signal nets 2 and 3 are expected at 40
+   * each, so their 4 connections leave 4 x 60 = 240; the 2 power connections expected at 400 exceed
+   * the equal share by 2 x 300 = 600, so each gets 240 / 600 of its excess: 100 + 120 = 220.
    */
   @Test
-  void sharesFollowTheSpentWorkOfTheNetAndAddUpToTheWorkLeft() {
+  void costlyNetsGetExtraOutOfTheSlackTheCheapOnesLeave() {
     String power = "power";
     String signal = "signal";
     java.util.function.IntFunction<Object> classOf = n -> n == 1 ? power : signal;
     ConnectionNeed need = new ConnectionNeed();
     need.tried(1, power, 400);
-    need.tried(2, signal, 100);
-    // net 1 (400 each) x2 + net 2 (100 each) x2 + net 3 (no data: its class, 100) x2 = 1200
+    need.tried(2, signal, 40);
     java.util.Map<Integer, Integer> toTry = java.util.Map.of(1, 2, 2, 2, 3, 2);
-    assertEquals(200, need.bound(600, 1, toTry, classOf, 6), "power: 600 x 400 / 1200");
-    assertEquals(50, need.bound(600, 2, toTry, classOf, 6), "signal: 600 x 100 / 1200");
-    assertEquals(50, need.bound(600, 3, toTry, classOf, 6), "unmeasured net: its class");
-    assertEquals(800, need.bound(2400, 1, toTry, classOf, 6), "more work left: still bounded");
+    assertEquals(220, need.bound(600, 1, toTry, classOf, 6), "power: 100 + 300 x 240 / 600");
+    assertEquals(100, need.bound(600, 2, toTry, classOf, 6), "signal: the equal share");
+    assertEquals(100, need.bound(600, 3, toTry, classOf, 6), "unmeasured net: its class, equal");
+    // enough slack for the whole excess: the power connection gets its expected need
+    java.util.Map<Integer, Integer> fewPower = java.util.Map.of(1, 1, 2, 10, 3, 10);
+    assertEquals(400, need.bound(2100, 1, fewPower, classOf, 21), "100 + 300, covered by 1200");
+    // no slack: nothing cheaper to take from, the equal share
+    assertEquals(100, need.bound(200, 1, java.util.Map.of(1, 2), classOf, 2));
     assertEquals(400.0, need.expected(1, power));
-    assertEquals(250.0, need.expected(9, "other"), "unmeasured class: the mean of all");
+    assertEquals(220.0, need.expected(9, "other"), "unmeasured class: the mean of all");
+  }
+
+  /**
+   * No connection's share falls below the equal share of the work left, and the extra of the costly
+   * connections never exceeds the slack the cheap ones are expected to leave, for any mix of needs.
+   */
+  @Test
+  void noShareFallsBelowTheEqualShareAndTheExtraStaysWithinTheSlack() {
+    java.util.Random random = new java.util.Random(7);
+    for (int round = 0; round < 500; round++) {
+      ConnectionNeed need = new ConnectionNeed();
+      int nets = 1 + random.nextInt(6);
+      java.util.Map<Integer, Integer> toTry = new java.util.HashMap<>();
+      int n = 0;
+      for (int net = 1; net <= nets; net++) {
+        need.tried(net, null, random.nextInt(2000));
+        int count = 1 + random.nextInt(20);
+        toTry.put(net, count);
+        n += count;
+      }
+      long workLeft = random.nextInt(50000);
+      long equal = Math.max(1, workLeft / n);
+      double extra = 0;
+      double slack = 0;
+      for (var e : toTry.entrySet()) {
+        long share = need.bound(workLeft, e.getKey(), toTry, k -> null, n);
+        assertTrue(share >= equal, "share " + share + " below the equal share " + equal);
+        double equalShare = (double) workLeft / n;
+        double netNeed = need.expected(e.getKey(), null);
+        extra += e.getValue() * Math.max(0, share - equalShare);
+        slack += e.getValue() * Math.max(0, equalShare - netNeed);
+      }
+      assertTrue(extra <= slack + n, "extra " + extra + " above the slack " + slack);
+    }
   }
 
   /**

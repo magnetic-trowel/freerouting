@@ -11,15 +11,18 @@ import java.util.function.IntFunction;
  * <p>A connection's expected need is the mean work (search steps and metered work, with all its
  * retries) of the connections of its net that were searched, routed or not; without one, that of
  * its net class; without one, that of all. A connection that failed counts at the work it spent,
- * one that reached its share at its share, so the need is not biased toward the connections that
- * were easy enough to route. Wide power nets search wider rooms and take need-width retries, so
- * they need more per connection than signals, and their shares are larger in proportion.
+ * one that reached its share at its share, so the need is not biased toward the easy ones.
  *
- * <p>Each connection gets the work left in proportion to its expected need among the connections
- * the pass has still to try, so the shares of all of them add up to the work left. There is no
- * unbounded case: the work of a connection that reached its share is only a lower bound of its
- * need, so no total can show that the pass fits. Before any connection has been searched there is
- * nothing measured, and each gets an equal share.
+ * <p>Every connection gets at least the equal share: the work left over the connections the pass
+ * has still to try. A connection whose expected need is above the equal share gets extra, and the
+ * extra comes from the slack of the others: the work that the connections expected to need less
+ * than the equal share are expected to leave of it. The extra of all above-share connections
+ * together never exceeds that slack, so the expected work of the connections still to try stays
+ * within the work left; when the slack does not cover every excess, each gets the same fraction of
+ * its excess. Wide power nets search wider rooms and take need-width retries, so they need more per
+ * connection than signals; on a board whose signals are cheap they get the room the signals leave.
+ * Each share is finite, so one blocked connection cannot spend the budget of the others. Before any
+ * connection has been searched nothing is measured, and each gets the equal share.
  */
 final class ConnectionNeed {
 
@@ -67,7 +70,8 @@ final class ConnectionNeed {
   }
 
   /**
-   * The work the next connection (net {@code netNo}) of the first pass may use, at least 1.
+   * The work the next connection (net {@code netNo}) of the first pass may use: at least the equal
+   * share of the work left, at least 1.
    *
    * @param workLeft the work left of the job's budget
    * @param remaining connections the pass has still to try by net, this one included
@@ -80,21 +84,34 @@ final class ConnectionNeed {
       Map<Integer, Integer> remaining,
       IntFunction<Object> classOf,
       int connectionsToTry) {
-    long equal = Math.max(1, workLeft / Math.max(1, connectionsToTry));
+    double equalShare = Math.max(0, workLeft) / (double) Math.max(1, connectionsToTry);
+    long equal = Math.max(1, (long) equalShare);
     if (!measured()) {
       return equal;
     }
-    double total = 0;
-    for (Map.Entry<Integer, Integer> e : remaining.entrySet()) {
-      if (e.getValue() > 0) {
-        total += e.getValue() * expected(e.getKey(), classOf.apply(e.getKey()));
-      }
-    }
     double need = expected(netNo, classOf.apply(netNo));
-    if (!(total > 0) || !(need > 0)) {
-      // nothing measured that could weigh this connection against the others
+    if (!(need > equalShare)) {
       return equal;
     }
-    return Math.max(1, (long) (workLeft * need / total));
+    // the slack the connections expected below the equal share leave, and the excess of those
+    // expected above it
+    double slack = 0;
+    double excess = 0;
+    for (Map.Entry<Integer, Integer> e : remaining.entrySet()) {
+      if (e.getValue() <= 0) {
+        continue;
+      }
+      double netNeed = expected(e.getKey(), classOf.apply(e.getKey()));
+      if (netNeed < equalShare) {
+        slack += e.getValue() * (equalShare - netNeed);
+      } else {
+        excess += e.getValue() * (netNeed - equalShare);
+      }
+    }
+    if (!(excess > 0) || !(slack > 0)) {
+      return equal;
+    }
+    double extra = (need - equalShare) * Math.min(1, slack / excess);
+    return Math.max(equal, (long) (equalShare + extra));
   }
 }
