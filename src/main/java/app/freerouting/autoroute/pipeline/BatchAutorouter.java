@@ -306,6 +306,15 @@ public final class BatchAutorouter extends NamedAlgorithm {
   /** {@link #searchSteps} when the connection being routed started. */
   long connectionStepsStart;
 
+  /**
+   * The work units of the pass loop's work besides its search steps, so far (pour fill and tree
+   * work at their weights; set by the pass loop with {@link #workLeft}). Null: none counted.
+   */
+  java.util.function.LongSupplier meteredWork;
+
+  /** {@link #meteredWork} when the connection being routed started. */
+  long connectionMeteredStart;
+
   /** The search limits {@link #connectionLimit} made for the connection being routed. */
   final java.util.List<app.freerouting.datastructures.TimeLimit> connectionLimits =
       new java.util.ArrayList<>();
@@ -316,14 +325,24 @@ public final class BatchAutorouter extends NamedAlgorithm {
    * one step), so all its searches and retries share one bound.
    */
   app.freerouting.datastructures.TimeLimit connectionLimit(int milliSeconds) {
+    final java.util.function.LongSupplier metered = this.meteredWork;
+    final long meteredNow = metered != null ? metered.getAsLong() : 0;
     long left =
         this.connectionStepBound > 0
             ? Math.max(
                 1,
-                this.connectionStepBound - (this.searchSteps.steps() - this.connectionStepsStart))
+                this.connectionStepBound
+                    - (this.searchSteps.steps() - this.connectionStepsStart)
+                    - (meteredNow - this.connectionMeteredStart))
             : 0;
+    // the connection's other work (room completion while it searches: tree work) counts against
+    // the bound with its steps
     app.freerouting.datastructures.TimeLimit limit =
-        app.freerouting.datastructures.TimeLimit.bounded(milliSeconds, left, this.searchSteps);
+        app.freerouting.datastructures.TimeLimit.bounded(
+            milliSeconds,
+            left,
+            this.searchSteps,
+            metered != null ? () -> metered.getAsLong() - meteredNow : null);
     if (this.connectionStepBound > 0) {
       this.connectionLimits.add(limit);
     }

@@ -172,6 +172,8 @@ final class AutoroutePassRunner {
           router.connectionStepBound = connectionStepBound(passNo, router.workLeft, itemsToGoCount);
           router.connectionLimits.clear();
           router.connectionStepsStart = router.searchSteps.steps();
+          router.connectionMeteredStart =
+              router.meteredWork != null ? router.meteredWork.getAsLong() : 0;
 
           SortedSet<Item> rippedItemList = new TreeSet<>();
           Map<Item, Integer> rippedItemCosts = new LinkedHashMap<>();

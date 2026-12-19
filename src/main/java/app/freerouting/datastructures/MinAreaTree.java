@@ -125,10 +125,12 @@ public class MinAreaTree extends ShapeTree {
       return;
     }
     ArrayStack<TreeNode> stack = acquireScratchStack();
+    long visited = 0;
     try {
       stack.push(this.root);
       TreeNode currentNode;
       while ((currentNode = stack.pop()) != null) {
+        ++visited;
         onNodeVisited();
         if ((currentNode.layerMask & layerBits) != 0
             && currentNode.boundingShape.intersects(shape)) {
@@ -142,6 +144,7 @@ public class MinAreaTree extends ShapeTree {
       }
     } finally {
       releaseScratchStack(stack);
+      TreeWorkMeter.add(visited);
     }
   }
 

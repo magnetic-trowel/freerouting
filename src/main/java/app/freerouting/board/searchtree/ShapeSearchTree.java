@@ -1427,11 +1427,13 @@ public class ShapeSearchTree extends MinAreaTree {
     List<Leaf> overlappingLeaves = new ArrayList<>();
     int roomLayer = room.getLayer();
     ArrayStack<TreeNode> stack = acquireScratchStack();
+    long visited = 0;
     try {
       stack.push(this.root);
       TreeNode currentNode;
 
       while ((currentNode = stack.pop()) != null) {
+        ++visited;
         if (currentNode.boundingShape.intersects(boundingShape)) {
           if (currentNode instanceof Leaf leaf) {
             overlappingLeaves.add(leaf);
@@ -1443,6 +1445,7 @@ public class ShapeSearchTree extends MinAreaTree {
       }
     } finally {
       releaseScratchStack(stack);
+      app.freerouting.datastructures.TreeWorkMeter.add(visited);
     }
 
     // Sort obstacles to ensure deterministic room partitioning.

@@ -21,6 +21,7 @@ import app.freerouting.core.StoppableThread;
 import app.freerouting.core.results.RoutingResultManifest;
 import app.freerouting.core.scoring.BoardStatistics;
 import app.freerouting.datastructures.FillWorkMeter;
+import app.freerouting.datastructures.TreeWorkMeter;
 import app.freerouting.drc.NetRoutingLedger;
 import app.freerouting.geometry.planar.Point;
 import app.freerouting.logger.FRLogger;
@@ -314,6 +315,14 @@ final class AutorouteBatchLoop {
     // pour fill work on this thread, which runs the pass loop (FillWorkMeter)
     final double fillWeight = workWeight(router.settings.autorouter.workFillWeight);
     final long fillStart = FillWorkMeter.count();
+    // shape search tree work on this thread (TreeWorkMeter): room completion and overlap queries,
+    // what routing a connection costs beyond its search steps
+    final double treeWeight = workWeight(router.settings.autorouter.workTreeWeight);
+    final long treeStart = TreeWorkMeter.count();
+    final java.util.function.LongSupplier meteredWork =
+        () ->
+            fillWork(fillWeight, FillWorkMeter.count() - fillStart)
+                + fillWork(treeWeight, TreeWorkMeter.count() - treeStart);
     final int boardPins =
         (passWeight > 0 || unroutedWeight > 0) ? router.board.getPins().size() : 0;
     double passWork = 0; // the weighted per-pass terms of the passes started
@@ -355,7 +364,7 @@ final class AutorouteBatchLoop {
           workBase
               + (router.searchSteps.steps() - stepsStart)
               + (long) passWork
-              + fillWork(fillWeight, FillWorkMeter.count() - fillStart);
+              + meteredWork.getAsLong();
       if (maxWork != null && maxWork > 0 && workDone >= maxWork) {
         job.logInfo(
             String.format(
@@ -419,7 +428,7 @@ final class AutorouteBatchLoop {
                   workBase
                           + (router.searchSteps.steps() - stepsStart)
                           + (long) passWorkNow
-                          + fillWork(fillWeight, FillWorkMeter.count() - fillStart)
+                          + meteredWork.getAsLong()
                       >= maxWork
               : null;
       router.workLeft =
@@ -429,11 +438,13 @@ final class AutorouteBatchLoop {
                       - (workBase
                           + (router.searchSteps.steps() - stepsStart)
                           + (long) passWorkNow
-                          + fillWork(fillWeight, FillWorkMeter.count() - fillStart))
+                          + meteredWork.getAsLong())
               : null;
+      router.meteredWork = (maxWork != null && maxWork > 0) ? meteredWork : null;
       continueAutorouting = autoroutePass(currentPass);
       router.workBudgetSpent = null;
       router.workLeft = null;
+      router.meteredWork = null;
       final boolean stoppedByWork = router.passStoppedByWork;
 
       if (router.lastPassFailure != null) {
@@ -457,16 +468,18 @@ final class AutorouteBatchLoop {
       passesCompleted = currentPass;
       long passSteps = router.searchSteps.steps() - stepsStart;
       long passFill = FillWorkMeter.count() - fillStart;
-      job.workSpent = workBase + passSteps + (long) passWork + fillWork(fillWeight, passFill);
+      long passTree = TreeWorkMeter.count() - treeStart;
+      job.workSpent = workBase + passSteps + (long) passWork + meteredWork.getAsLong();
       job.logInfo(
           String.format(
               java.util.Locale.US,
               "Auto-routing pass #%d: %d search steps and %d work units so far in the job, %d pour"
-                  + " fill work in the pass loop.",
+                  + " fill work and %d tree nodes in the pass loop.",
               currentPass,
               passSteps,
               job.workSpent,
-              passFill));
+              passFill,
+              passTree));
       if (stoppedByWork) {
         // the pass stopped part way on the work budget: the loop ends here, and the best board
         // seen (below) is the result
@@ -704,7 +717,7 @@ final class AutorouteBatchLoop {
         workBase
             + (router.searchSteps.steps() - stepsStart)
             + (long) passWork
-            + fillWork(fillWeight, FillWorkMeter.count() - fillStart);
+            + meteredWork.getAsLong();
 
     // Ensure we finish with the best board ever seen during this routing session.
     // When stagnation or the max-pass limit fires, the loop exits with the board from the last
