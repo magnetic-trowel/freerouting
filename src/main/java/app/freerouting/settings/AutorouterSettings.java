@@ -76,6 +76,16 @@ public class AutorouterSettings implements Serializable, Cloneable {
   public Double workFillWeight;
 
   /**
+   * Work units per shape search tree node visited by the pass loops (see {@link #maxWork}): in
+   * overlap queries and room completion ({@code TreeWorkMeter}), the cost of routing a connection
+   * that its maze search steps do not count. Unset: 0, the steps alone.
+   */
+  @SerializedName("work_tree_weight")
+  @Schema(
+      description = "Work units per shape search tree node visited by the pass loops (unset: 0)")
+  public Double workTreeWeight;
+
+  /**
    * Number of consecutive passes without score improvement before the autorouter stops. {@code 0}
    * or negative disables stagnation detection and allows routing to proceed up to {@code
    * max_passes}.

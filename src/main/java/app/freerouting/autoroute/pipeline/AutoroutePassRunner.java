@@ -132,6 +132,7 @@ final class AutoroutePassRunner {
       int skipped = 0;
       Set<Integer> keptAwayNetsAttemptedInPass = new TreeSet<>();
       router.passStoppedByWork = false;
+      int boundedFailures = 0;
       for (Item currentItem : autorouteItemList) {
         if (router.thread.isStopAutoRouterRequested()) {
           break;
@@ -166,6 +167,13 @@ final class AutoroutePassRunner {
           }
           router.totalItemsRouted++;
           router.board.startMarkingChangedArea();
+          // the first pass: each connection may spend its share of the work left, the work left
+          // over the connections still to try (this one included); later passes are not bounded
+          router.connectionStepBound = connectionStepBound(passNo, router.workLeft, itemsToGoCount);
+          router.connectionLimits.clear();
+          router.connectionStepsStart = router.searchSteps.steps();
+          router.connectionMeteredStart =
+              router.meteredWork != null ? router.meteredWork.getAsLong() : 0;
 
           SortedSet<Item> rippedItemList = new TreeSet<>();
           Map<Item, Integer> rippedItemCosts = new LinkedHashMap<>();
@@ -194,6 +202,12 @@ final class AutoroutePassRunner {
           if (BatchAutorouter.isBenchmarkProfileEnabled()) {
             router.profileAutorouteItemNanos += System.nanoTime() - routeItemStart;
           }
+          if (router.connectionHitBound()
+              && autorouterResult.state != AutorouteAttemptState.ROUTED) {
+            ++boundedFailures;
+          }
+          router.connectionStepBound = 0;
+          router.connectionLimits.clear();
 
           if (router.ripupMemory.isKeptAway(currentItem.getNetNumber(i))) {
             keptAwayNetsAttemptedInPass.add(currentItem.getNetNumber(i));
@@ -247,6 +261,15 @@ final class AutoroutePassRunner {
         }
       }
 
+      if (boundedFailures > 0 && router.job != null) {
+        router.job.logInfo(
+            "Pass #"
+                + passNo
+                + ": "
+                + boundedFailures
+                + " connection(s) reached their share of the work budget left and fail for this"
+                + " pass; the next pass tries them again.");
+      }
       logTailRemoval(passNo, true);
       if (router.removeUnconnectedVias) {
         router.removeTails(Item.StopConnectionOption.NONE);
@@ -762,5 +785,18 @@ final class AutoroutePassRunner {
         "Incompletes " + (before ? "before" : "after") + " remove_tails=" + incompleteCount,
         "Autorouter pass #" + passNo,
         new Point[0]);
+  }
+
+  /**
+   * The search steps one connection of pass {@code passNo} may use: in the first pass, the job's
+   * work left ({@code workLeft}, null without a work budget) over the connections the pass has
+   * still to try, at least one step; 0 (no bound) in later passes and without a budget.
+   */
+  static long connectionStepBound(
+      int passNo, java.util.function.LongSupplier workLeft, int connectionsToTry) {
+    if (passNo != 1 || workLeft == null) {
+      return 0;
+    }
+    return Math.max(1, workLeft.getAsLong() / Math.max(1, connectionsToTry));
   }
 }

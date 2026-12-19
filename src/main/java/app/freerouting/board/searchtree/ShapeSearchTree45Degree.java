@@ -170,6 +170,7 @@ public class ShapeSearchTree45Degree extends ShapeSearchTree {
     final long roomLayerBits = debugAnchor ? -1L : layerBit(roomLayer);
     queue.add(NearNode.of(this.root, target));
     TreeNode currentNode;
+    long visited = 0;
 
     try {
       for (; ; ) {
@@ -177,6 +178,7 @@ public class ShapeSearchTree45Degree extends ShapeSearchTree {
         if (next == null) {
           break;
         }
+        ++visited;
         currentNode = next.node();
         if (currentNode.boundingShape.intersects(boundingShape)) {
           if (currentNode instanceof Leaf currentLeaf) {
@@ -330,6 +332,7 @@ public class ShapeSearchTree45Degree extends ShapeSearchTree {
       }
     } finally {
       releaseNearQueue(queue);
+      app.freerouting.datastructures.TreeWorkMeter.add(visited);
     }
 
     result = divideLargeRoom(result, board.getBoundingBox());
