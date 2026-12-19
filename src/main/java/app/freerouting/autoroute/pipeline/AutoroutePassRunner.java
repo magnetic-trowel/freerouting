@@ -136,8 +136,6 @@ final class AutoroutePassRunner {
       Set<Integer> keptAwayNetsAttemptedInPass = new TreeSet<>();
       router.passStoppedByWork = false;
       int boundedFailures = 0;
-      int boundedConnections = 0;
-      int connectionsTried = 0;
       Map<Integer, Integer> connectionsToTryByNet = new HashMap<>();
       if (passNo == 1 && router.workLeft != null) {
         for (Item item : autorouteItemList) {
@@ -192,10 +190,6 @@ final class AutoroutePassRunner {
                   connectionsToTryByNet,
                   this::netClassOf,
                   itemsToGoCount);
-          ++connectionsTried;
-          if (router.connectionStepBound > 0) {
-            ++boundedConnections;
-          }
           connectionsToTryByNet.computeIfPresent(routeNetNo, (k, v) -> v > 1 ? v - 1 : null);
           router.connectionLimits.clear();
           router.connectionStepsStart = router.searchSteps.steps();
@@ -233,8 +227,12 @@ final class AutoroutePassRunner {
               && autorouterResult.state != AutorouteAttemptState.ROUTED) {
             ++boundedFailures;
           }
-          if (autorouterResult.state == AutorouteAttemptState.ROUTED) {
-            connectionNeed.routed(
+          // every connection searched counts at the work it spent, routed or not (a failed one
+          // that reached its share counts at its share), so the need is not that of the easy ones
+          if (autorouterResult.state != AutorouteAttemptState.ALREADY_CONNECTED
+              && autorouterResult.state != AutorouteAttemptState.NO_UNCONNECTED_NETS
+              && autorouterResult.state != AutorouteAttemptState.CONNECTED_TO_PLANE) {
+            connectionNeed.tried(
                 routeNetNo,
                 netClassOf(routeNetNo),
                 (router.searchSteps.steps() - router.connectionStepsStart)
@@ -297,15 +295,6 @@ final class AutoroutePassRunner {
         }
       }
 
-      if (passNo == 1 && router.workLeft != null && router.job != null) {
-        router.job.logInfo(
-            "Pass #1: "
-                + boundedConnections
-                + " of "
-                + connectionsTried
-                + " connection(s) were bounded by their share of the work budget left; the others"
-                + " ran unbounded, as the pass was expected to fit.");
-      }
       if (boundedFailures > 0 && router.job != null) {
         router.job.logInfo(
             "Pass #"
@@ -842,8 +831,7 @@ final class AutoroutePassRunner {
    * The work one connection (net {@code netNo}) of pass {@code passNo} may use: in the first pass,
    * its share of the job's work left ({@code workLeft}, null without a work budget) by its expected
    * need among the connections the pass has still to try ({@link ConnectionNeed#bound}); 0 (no
-   * bound) in later passes, without a budget, and when the pass is expected to fit in the work
-   * left.
+   * bound) in later passes and without a budget.
    */
   static long connectionStepBound(
       int passNo,

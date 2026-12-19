@@ -40,10 +40,25 @@ class FirstPassConnectionBoundTest {
         (network (net Y (pins A2-1 B2-1)) (net X (pins A-1 B-1))))
       """;
 
+  /**
+   * As {@link #DSN}, with a short routable net A ahead of the blocked net Y: once A has routed,
+   * something is measured, and Y's share is weighed against it.
+   */
+  private static final String DSN_MEASURED_FIRST =
+      DSN.replace(
+              "(place A2 3000 8000 front 0)",
+              "(place A2 3000 8000 front 0) (place A3 3000 5500 front 0)"
+                  + " (place B3 6000 5500 front 0)")
+          .replace("(network (net Y", "(network (net A (pins A3-1 B3-1)) (net Y");
+
   static BatchAutorouter prepare(Long maxWork) {
+    return prepare(DSN, maxWork);
+  }
+
+  static BatchAutorouter prepare(String dsn, Long maxWork) {
     BoardReadResult result =
         DsnReader.readBoard(
-            new ByteArrayInputStream(DSN.getBytes(StandardCharsets.UTF_8)), null, null, "bound");
+            new ByteArrayInputStream(dsn.getBytes(StandardCharsets.UTF_8)), null, null, "bound");
     assertInstanceOf(BoardReadResult.Success.class, result);
     RoutingBoard board = (RoutingBoard) ((BoardReadResult.Success) result).board();
     RouterSettings settings = new SettingsMerger(new DefaultSettings()).merge();
@@ -77,6 +92,20 @@ class FirstPassConnectionBoundTest {
     assertTrue(r.searchStepsUsed() <= 100, "the pass stays inside the budget");
   }
 
+  /**
+   * After net A has routed cheaply, the blocked net Y is weighed against it and gets a share of the
+   * work left, so X still routes. Under the rule that let a connection run unbounded once the
+   * routed connections' need fitted the work left (8898f96), Y searched 552 steps of a budget of
+   * 200 and X was never routed: the routed connections alone made the pass look cheap.
+   */
+  @Test
+  void blockedConnectionAfterCheapRoutedOnesStaysBounded() {
+    BatchAutorouter r = prepare(DSN_MEASURED_FIRST, 200L);
+    r.runBatchLoop();
+    assertEquals(1, r.calculateIncompleteCount(r.board), "only the blocked net Y stays open");
+    assertTrue(r.searchStepsUsed() <= 200, "the pass stays inside the budget");
+  }
+
   /** Without a work budget nothing is bounded: the pass searches as before. */
   @Test
   void withoutAWorkBudgetNoConnectionIsBounded() {
@@ -108,27 +137,43 @@ class FirstPassConnectionBoundTest {
   }
 
   /**
-   * Once connections have routed, the bound binds only when the expected need of the connections
-   * still to try exceeds the work left, and then shares the work left by expected need: a wide
-   * power net that measured four times the work of a signal gets four times the share.
+   * Once connections have been searched, the work left is shared in proportion to the expected need
+   * of the connections still to try: a wide power net that spent four times the work of a signal
+   * gets four times the share. The shares add up to the work left, even when that is more than the
+   * expected need of all of them: there is no unbounded case.
    */
   @Test
-  void sharesFollowTheMeasuredNeedAndOnlyBindWhenThePassDoesNotFit() {
+  void sharesFollowTheSpentWorkOfTheNetAndAddUpToTheWorkLeft() {
     String power = "power";
     String signal = "signal";
     java.util.function.IntFunction<Object> classOf = n -> n == 1 ? power : signal;
     ConnectionNeed need = new ConnectionNeed();
-    need.routed(1, power, 400);
-    need.routed(2, signal, 100);
+    need.tried(1, power, 400);
+    need.tried(2, signal, 100);
     // net 1 (400 each) x2 + net 2 (100 each) x2 + net 3 (no data: its class, 100) x2 = 1200
     java.util.Map<Integer, Integer> toTry = java.util.Map.of(1, 2, 2, 2, 3, 2);
-    assertEquals(0, need.bound(1200, 1, toTry, classOf, 6), "the pass fits: no bound");
     assertEquals(200, need.bound(600, 1, toTry, classOf, 6), "power: 600 x 400 / 1200");
     assertEquals(50, need.bound(600, 2, toTry, classOf, 6), "signal: 600 x 100 / 1200");
     assertEquals(50, need.bound(600, 3, toTry, classOf, 6), "unmeasured net: its class");
+    assertEquals(800, need.bound(2400, 1, toTry, classOf, 6), "more work left: still bounded");
     assertEquals(400.0, need.expected(1, power));
-    // the mean of all is 250 for a net of an unmeasured class
-    assertEquals(250.0, need.expected(9, "other"));
+    assertEquals(250.0, need.expected(9, "other"), "unmeasured class: the mean of all");
+  }
+
+  /**
+   * A connection that failed counts at the work it spent, so a net whose connections fail at their
+   * share is not weighed as if only its cheap routed connections existed.
+   */
+  @Test
+  void failedConnectionsCountAtTheWorkTheySpent() {
+    ConnectionNeed need = new ConnectionNeed();
+    need.tried(1, null, 100);
+    need.tried(1, null, 900);
+    assertEquals(500.0, need.expected(1, null));
+    ConnectionNeed zero = new ConnectionNeed();
+    zero.tried(1, null, 0);
+    assertEquals(
+        250, zero.bound(1000, 1, java.util.Map.of(1, 4), n -> null, 4), "nothing to weigh");
   }
 
   @Test
